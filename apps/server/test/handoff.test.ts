@@ -9,6 +9,7 @@ import { io as ioClient } from 'socket.io-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
   ApplicationDto,
+  PhotoDraftMeta,
   CafeCreateResponse,
   CafePrint,
   CafeSession,
@@ -21,7 +22,7 @@ import { FIELDS, type FormSnapshot } from '../../../shared/form.ts';
 import { createApp } from '../src/app.ts';
 import { createApiRouter, type Notify } from '../src/routes/api.ts';
 import type { NotifyHandoff } from '../src/routes/handoff.ts';
-import { CAFE_ALLOWLIST, cafeProjection } from '../src/services/cafe-view.ts';
+import { CAFE_ALLOWLIST, cafeProjection, scrubLongNumbers } from '../src/services/cafe-view.ts';
 import { SEED_FIELDS } from '../src/services/seed.ts';
 import { attachSocket } from '../src/socket.ts';
 import { FILL, SECRET, testDb } from './helpers.ts';
@@ -314,6 +315,16 @@ d('pairing codes: 2-minute validity, 5 wrong tries, single use', () => {
     expect((await cafe.session()).body).toMatchObject({ status: 'ended', reason: 'declined' });
   });
 
+  it('"printed" is only recorded if the print data was fetched (the café\'s word is not enough)', async () => {
+    const phone = await phoneWithFilledApp();
+    const cafe = new Cafe();
+    await pairAndApprove(phone, cafe);
+    const end = await cafe.json<CafeSession>('POST', '/api/cafe/end', { printed: true });
+    expect(end.body).toMatchObject({ status: 'ended', reason: 'closed' });
+    const log = await phone.json<HandoffSummary[]>('GET', '/api/handoffs');
+    expect(log.body[0]!.events.map((e) => e.text)).not.toContainEqual(expect.stringMatching(/^Printed at/));
+  });
+
   it('demo reset ends live café sessions', async () => {
     const phone = await phoneWithFilledApp();
     const cafe = new Cafe();
@@ -349,6 +360,13 @@ d('masking: the café never receives a full number', () => {
     }
   });
 
+  it('numbers written with spaces, dashes or dots in a plain field are cut too', () => {
+    expect(scrubLongNumbers('Ramesh 1492 7365 7316')).toBe('Ramesh XXXX7316');
+    expect(scrubLongNumbers('A/c 3021-0004-821')).toBe('A/c XXXX4821');
+    expect(scrubLongNumbers('B.Tech 2nd year, roll 117')).toBe('B.Tech 2nd year, roll 117');
+    expect(scrubLongNumbers('PIN 261 001')).toBe('PIN XXXX1001');
+  });
+
   it('the projection is an allowlist: a field added later stays hidden; long numbers in plain fields are cut', () => {
     const fields: Record<string, string> = Object.fromEntries(FIELDS.map((f) => [f.id, SEED_FIELDS[f.id] ?? '']));
     fields.panLikeNewField = 'ABCDE1234F';
@@ -367,5 +385,58 @@ d('masking: the café never receives a full number', () => {
       { label: 'Income certificate', attached: true },
       { label: 'Caste certificate', attached: false },
     ]);
+  });
+});
+
+d('photo draft: working copy + crop box shared across devices', () => {
+  // A tiny but real PNG header is enough: the server sniffs the type, it does not decode.
+  const png = (tag: number) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, tag, 1, 2, 3]);
+  async function putWorking(p: Phone, bytes: Uint8Array, w = 960, h = 1200) {
+    const res = await fetch(`${base}/api/application/photo/working?w=${w}&h=${h}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'image/png', cookie: p.cookie },
+      body: bytes,
+    });
+    return { status: res.status, body: (await res.json()) as PhotoDraftMeta };
+  }
+  const box = { x: 180, y: 225, w: 600, h: 750, zoom: 1.6 };
+  const readout = { firstBytes: 28_800, finalBytes: 20_200, quality: 0.83, scale: 1 };
+
+  it('saves the box in working-copy pixels; another device reads it back exactly', async () => {
+    const laptop = await phoneWithFilledApp();
+    const w = await putWorking(laptop, png(1));
+    expect(w.status).toBe(200);
+    expect(w.body.working).toMatchObject({ width: 960, height: 1200 });
+    const saved = await laptop.json<PhotoDraftMeta>('PUT', '/api/application/photo/crop', { workingSha256: w.body.working!.sha256, crop: box, readout });
+    expect(saved.status).toBe(200);
+    const again = await laptop.json<PhotoDraftMeta>('GET', '/api/application/photo');
+    expect(again.body.crop).toEqual(box);
+    expect(again.body.readout).toEqual(readout);
+  });
+
+  it('re-sending the same working copy keeps the crop; a new photo clears it; a stale crop is refused', async () => {
+    const p = await phoneWithFilledApp();
+    const w = await putWorking(p, png(1));
+    await p.json('PUT', '/api/application/photo/crop', { workingSha256: w.body.working!.sha256, crop: box, readout });
+    const retry = await putWorking(p, png(1));
+    expect(retry.body.crop).toEqual(box); // a retried upload must not wipe the crop
+    const fresh = await putWorking(p, png(2));
+    expect(fresh.body.crop).toBeNull();
+    const stale = await p.json<{ error: string }>('PUT', '/api/application/photo/crop', { workingSha256: w.body.working!.sha256, crop: box, readout });
+    expect(stale).toMatchObject({ status: 409, body: { error: 'stale_working_copy' } });
+  });
+
+  it('refuses a box outside the photo, an oversized working copy, and a final photo over 20 KB', async () => {
+    const p = await phoneWithFilledApp();
+    const w = await putWorking(p, png(1));
+    const out = await p.json('PUT', '/api/application/photo/crop', { workingSha256: w.body.working!.sha256, crop: { ...box, x: 900 } });
+    expect(out.status).toBe(400);
+    const big = new Uint8Array(401 * 1024);
+    big.set(png(3));
+    expect((await putWorking(p, big)).status).toBe(413);
+    const photo = new Uint8Array(21 * 1024);
+    photo.set(png(4));
+    const r = await fetch(`${base}/api/application/documents/photo`, { method: 'PUT', headers: { 'content-type': 'image/png', cookie: p.cookie }, body: photo });
+    expect(r.status).toBe(413);
   });
 });

@@ -56,7 +56,10 @@ export function usePhotoDraft(c: Controller) {
   const timers = useRef<{ server?: ReturnType<typeof setTimeout>; readout?: ReturnType<typeof setTimeout> }>({});
   const writing = useRef<{ latest: PhotoDraft | null; running: boolean }>({ latest: null, running: false });
 
-  /** IndexedDB, at once, coalesced: the last write is always the latest state. */
+  /** IndexedDB, at once, coalesced: the last write is always the latest state.
+   * The ~200 KB image is written only when it (or its synced flag) changes;
+   * a crop move rewrites only the small crop record. */
+  const lastWorking = useRef<{ sha: string; synced: boolean } | null>(null);
   const writeLocal = useCallback(
     (p: PhotoDraft) => {
       const w = writing.current;
@@ -68,20 +71,33 @@ export function usePhotoDraft(c: Controller) {
         while (w.latest) {
           const v = w.latest;
           w.latest = null;
-          const row: StoredPhoto = {
-            applicationNo,
-            epoch,
-            working: v.working,
-            workingSha256: v.sha256,
-            width: v.width,
-            height: v.height,
-            crop: v.box,
-            readout: v.readout,
-            workingSynced: v.workingSynced,
-            cropSynced: v.cropSynced,
-            updatedAt: v.updatedAt,
-          };
-          await store.putPhoto(row).catch((err: Error) => setError(err.message));
+          try {
+            const lw = lastWorking.current;
+            if (!lw || lw.sha !== v.sha256 || lw.synced !== v.workingSynced) {
+              await store.putPhotoWorking({
+                applicationNo,
+                epoch,
+                working: v.working,
+                workingSha256: v.sha256,
+                width: v.width,
+                height: v.height,
+                workingSynced: v.workingSynced,
+                updatedAt: v.updatedAt,
+              });
+              lastWorking.current = { sha: v.sha256, synced: v.workingSynced };
+            }
+            await store.putPhotoCrop({
+              applicationNo,
+              epoch,
+              workingSha256: v.sha256,
+              crop: v.box,
+              readout: v.readout,
+              cropSynced: v.cropSynced,
+              updatedAt: v.updatedAt,
+            });
+          } catch (err) {
+            setError((err as Error).message);
+          }
         }
         w.running = false;
       })();
@@ -106,8 +122,11 @@ export function usePhotoDraft(c: Controller) {
     return bitmap.current.bmp;
   }, []);
 
-  /** Push what the server does not have yet. Safe to call any time. */
-  const syncServer = useCallback(async () => {
+  /** Push what the server does not have yet. One run at a time (a second call
+   * during a run asks for one more pass), so a slow upload is never sent
+   * twice and never lands after the crop it belongs to. */
+  const syncing = useRef<{ run: Promise<void> | null; again: boolean }>({ run: null, again: false });
+  const syncOnce = useCallback(async () => {
     const p = ref.current;
     if (!p || !navigator.onLine) return;
     try {
@@ -125,6 +144,23 @@ export function usePhotoDraft(c: Controller) {
       // Offline or refused: it stays on this device and is sent later.
     }
   }, [set]);
+
+  const syncServer = useCallback((): Promise<void> => {
+    const s = syncing.current;
+    if (s.run) {
+      s.again = true;
+      return s.run;
+    }
+    s.run = (async () => {
+      do {
+        s.again = false;
+        await syncOnce();
+      } while (s.again);
+    })().finally(() => {
+      s.run = null;
+    });
+    return s.run;
+  }, [syncOnce]);
 
   const scheduleServer = useCallback(() => {
     clearTimeout(timers.current.server);
@@ -197,7 +233,11 @@ export function usePhotoDraft(c: Controller) {
         if (next) URL.revokeObjectURL(next.url);
         return;
       }
-      if (next) set(next);
+      if (next) {
+        // What IndexedDB already holds, so the first write skips the image.
+        if (mine && mine.workingSha256 === next.sha256) lastWorking.current = { sha: mine.workingSha256, synced: mine.workingSynced };
+        set(next);
+      }
       setLoaded(true);
       if (next) {
         void syncServer();

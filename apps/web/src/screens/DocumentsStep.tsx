@@ -15,9 +15,11 @@ function token(name: string): string {
 
 /** A document image as an object URL: from this device's copy when it has
  * one (so previews open offline), else from the server (then kept here). */
-function useDocUrl(applicationNo: string, kind: DocKind, meta: DocMeta | null): { url: string | null; failed: boolean } {
+function useDocUrl(applicationNo: string, kind: DocKind, meta: DocMeta | null, online: boolean): { url: string | null; failed: boolean } {
   const [state, setState] = useState<{ sha: string; url: string | null; failed: boolean } | null>(null);
   const sha = meta?.sha256 ?? '';
+  // Retry a preview that failed offline as soon as the network is back.
+  const retry = online && state?.sha === sha && state.failed;
   useEffect(() => {
     if (!sha) return;
     let live = true;
@@ -37,18 +39,19 @@ function useDocUrl(applicationNo: string, kind: DocKind, meta: DocMeta | null): 
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [applicationNo, kind, sha]);
+  }, [applicationNo, kind, sha, retry]);
   return state && state.sha === sha ? state : { url: null, failed: false };
 }
 
-function DocThumb({ applicationNo, kind, label, meta, onOpen }: {
+function DocThumb({ applicationNo, kind, label, meta, online, onOpen }: {
   applicationNo: string;
   kind: DocKind;
   label: string;
   meta: DocMeta;
+  online: boolean;
   onOpen: () => void;
 }) {
-  const { url, failed } = useDocUrl(applicationNo, kind, meta);
+  const { url, failed } = useDocUrl(applicationNo, kind, meta, online);
   return (
     <figure className="doc__preview">
       {url ? (
@@ -65,14 +68,15 @@ function DocThumb({ applicationNo, kind, label, meta, onOpen }: {
   );
 }
 
-function DocPreview({ applicationNo, kind, label, meta, onClose }: {
+function DocPreview({ applicationNo, kind, label, meta, online, onClose }: {
   applicationNo: string;
   kind: DocKind;
   label: string;
   meta: DocMeta | null;
+  online: boolean;
   onClose: () => void;
 }) {
-  const { url, failed } = useDocUrl(applicationNo, kind, meta);
+  const { url, failed } = useDocUrl(applicationNo, kind, meta, online);
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     close.current?.focus({ preventScroll: true });
@@ -189,7 +193,7 @@ export function DocumentsStep({ c, locked }: { c: Controller; locked: boolean })
                   <p role="status">Restoring your crop…</p>
                 )
               ) : meta ? (
-                <DocThumb applicationNo={app.applicationNo} kind={d.kind} label={d.label} meta={meta} onOpen={() => setPreview(d.kind)} />
+                <DocThumb applicationNo={app.applicationNo} kind={d.kind} label={d.label} meta={meta} online={c.state.online} onOpen={() => setPreview(d.kind)} />
               ) : (
                 <p className="muted">Not attached yet.</p>
               )}
@@ -244,6 +248,7 @@ export function DocumentsStep({ c, locked }: { c: Controller; locked: boolean })
           kind={screen.preview}
           label={previewLabel}
           meta={previewMeta}
+          online={c.state.online}
           onClose={() => setPreview(null)}
         />
       )}

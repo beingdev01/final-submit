@@ -36,7 +36,7 @@ function useCountdown(seconds: number | null): number | null {
 }
 
 export function PairPage({ c, code }: { c: Controller; code: string | null }) {
-  const [flash, setFlash] = useState<string | null>(null);
+  const [flash, setFlash] = useState<{ text: string; whileActive: boolean } | null>(null);
   useEffect(() => {
     document.title = code ? 'Allow this PC? · Final Submit' : 'Print at a café · Final Submit';
   }, [code]);
@@ -56,8 +56,8 @@ export function PairPage({ c, code }: { c: Controller; code: string | null }) {
       {code ? (
         <ApproveScreen
           code={code}
-          onDone={(message) => {
-            setFlash(message);
+          onDone={(message, approved) => {
+            setFlash(message ? { text: message, whileActive: approved } : null);
             navigate('/pair', { replace: true });
           }}
         />
@@ -68,7 +68,7 @@ export function PairPage({ c, code }: { c: Controller; code: string | null }) {
   );
 }
 
-function ApproveScreen({ code, onDone }: { code: string; onDone: (message: string | null) => void }) {
+function ApproveScreen({ code, onDone }: { code: string; onDone: (message: string | null, approved: boolean) => void }) {
   const [preview, setPreview] = useState<HandoffPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -92,10 +92,10 @@ function ApproveScreen({ code, onDone }: { code: string; onDone: (message: strin
     try {
       if (approve) {
         const h = await api<HandoffSummary>('POST', `/api/handoffs/${preview.handoffId}/approve`, { code });
-        onDone(`Approved. ${h.cafeName} can print until ${h.expiresAt?.time ?? 'the 15 minutes are over'}.`);
+        onDone(`Approved. ${h.cafeName} can print until ${h.expiresAt?.time ?? 'the 15 minutes are over'}.`, true);
       } else {
         await api('POST', `/api/handoffs/${preview.handoffId}/decline`, { code });
-        onDone('Not allowed. The café screen was told.');
+        onDone('Not allowed. The café screen was told.', false);
       }
     } catch (err) {
       setError((err as Error).message);
@@ -108,7 +108,7 @@ function ApproveScreen({ code, onDone }: { code: string; onDone: (message: strin
       <section className="card stack" role="alert">
         <h1>That code did not work</h1>
         <p className="error">{error}</p>
-        <button type="button" className="btn btn--primary" onClick={() => onDone(null)}>
+        <button type="button" className="btn btn--primary" onClick={() => onDone(null, false)}>
           Type the code again
         </button>
       </section>
@@ -165,7 +165,7 @@ function ApproveScreen({ code, onDone }: { code: string; onDone: (message: strin
   );
 }
 
-function PairHome({ c, flash }: { c: Controller; flash: string | null }) {
+function PairHome({ c, flash }: { c: Controller; flash: { text: string; whileActive: boolean } | null }) {
   const [code, setCode] = useState('');
   const [list, setList] = useState<HandoffSummary[] | null>(null);
   const [loadedAt, setLoadedAt] = useState(() => Date.now());
@@ -222,9 +222,10 @@ function PairHome({ c, flash }: { c: Controller; flash: string | null }) {
         The café never needs your password or OTP. On the café PC, open <span className="mono">{location.origin}/cafe</span>. Scan its
         QR with your phone camera, or type its 6-digit code here.
       </p>
-      {flash && (list === null || list.some((h) => h.status === 'approved')) && (
+      {/* "Approved…" only while that session is live; other notes stay. */}
+      {flash && (!flash.whileActive || list === null || list.some((h) => h.status === 'approved')) && (
         <p className="note" role="status">
-          {flash}
+          {flash.text}
         </p>
       )}
       <form className="card stack" onSubmit={go}>

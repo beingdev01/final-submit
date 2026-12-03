@@ -7,7 +7,8 @@ Source of truth: `.muse/BRIEF.md` (problem, scope, judging). Milestones: `.muse/
 - `npm run build`: `prisma generate` → stamp git SHA into `dist/build-info.json` → `vite build` to `dist/web`.
 - `npm start`: production server on :5090, serves `dist/web` (loads `.env`).
 - `npm run typecheck` (tsc 7, `-b`, no emit) · `npm run lint` (oxlint) · `npm test` (vitest; integration tests use the `final_submit_test` DB, created automatically).
-- `npm run e2e`: Playwright 1.61.1 (matches the cached Chromium 1228) against a running server; `E2E_BASE_URL` defaults to http://localhost:5091. Screenshots go to `.muse/qa/round01/`.
+- `node scripts/qa-server.ts`: QA copy of this checkout on :5091 against its own database `final_submit_dev` (created and migrated on start; tmux `fs-m2`). Run `npm run build` first. `node scripts/dev-db.ts <cmd>` runs any command (e.g. `npx prisma migrate dev --create-only`) against that database.
+- `npm run e2e`: Playwright 1.61.1 (matches the cached Chromium 1228) against a running server; `E2E_BASE_URL` defaults to http://localhost:5091. Screenshots go to `.muse/qa/round0N/`.
 - `npm run db:migrate` (dev, creates a migration) · `npm run db:deploy` (apply only).
 
 ## Layout and conventions
@@ -22,13 +23,21 @@ Source of truth: `.muse/BRIEF.md` (problem, scope, judging). Milestones: `.muse/
 - Pinned exactly (`.npmrc save-exact`). Prisma CLI and client must stay on the same version (6.19.3). Unpinned `prisma` installs the 8 RC.
 - Demo data is fictional: Aadhaar-style numbers start with 1, no PAN, phone 90000 00001 shown masked.
 
-## Ports
-App 5090 · Postgres 5433 (container `final-submit-pg`) · Vite 5173 · M1 QA instance 5091 (tmux `fs-m1`, until the systemd unit replaces `fs-server`).
+## Ports and the live app
+Live app 5090 (systemd `final-submit`, serves `~/final-submit/dist/web` from disk on every request) · QA 5091 · Postgres 5433 (container `final-submit-pg`) · Vite 5173.
+Never build, migrate or edit files in the live checkout while the app runs from it: build a milestone in a git worktree (`~/final-submit/.worktrees/<name>`), and deploy by fast-forwarding the live checkout, then `deploy/deploy.sh` and a restart (Muse/Lakshya).
 
 ## Exactly-once rules (do not break)
 - The browser writes the intent (intentId plus hash) to IndexedDB before sending. Retries reuse the same intentId (`Idempotency-Key`).
 - The server's submit runs in one transaction under `SELECT … FOR UPDATE` on the application. Every attempt that arrives is recorded in `SubmitAttempt`, and the same key always gets the same answer.
 - No reply means "ask `GET /api/application/attempts/:id`". Never show a plain "try again".
+
+## Café handoff and device state rules (do not break)
+- The café view is an ALLOWLIST projection on the server (`apps/server/src/services/cafe-view.ts`). New fields stay hidden from cafés unless added there. `apps/server/test/handoff.test.ts` fails if any café response holds a 12-digit run or the full account/Aadhaar/mobile.
+- Café requests use a bearer token from that tab's sessionStorage, never a cookie. Every café request is checked on the server; socket pushes only make screens faster.
+- Every change on a student device goes to IndexedDB at once (`apps/web/src/lib/idb.ts`): outbox, screen state, crop. Budget 10 MB per application, outbox ≤ 500.
+- The service worker (`apps/web/sw/sw.js`, stamped at build) never touches `/api`, `/socket.io` or `/healthz`, and never prompts for a reload while a Final Submit is in flight.
+- Encode JPEGs with `toDataURL` (see `apps/web/src/photo/image.ts`): Chrome's idle-time `toBlob` stalls after pointer input.
 
 ## Definition of done
 Typecheck, lint and tests pass. `npm run build` is clean. The server was started and the changed behaviour checked with real requests (curl output or headless screenshots at 375 and 1440 px). Changes are committed with a clear message, and `.muse/BUILD_LOG.md` is updated. Never claim done on a green build alone.

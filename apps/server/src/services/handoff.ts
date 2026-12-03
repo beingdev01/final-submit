@@ -195,9 +195,11 @@ export async function cafePrint(db: Db, h: Handoff | null, now: Date): Promise<{
   return { handoff: active, view: await projectionFor(db, active.sandboxId) };
 }
 
-/** afterprint (or "End session") on the café. */
-export async function cafeEnd(db: Db, h: Handoff | null, printed: boolean, now: Date): Promise<Handoff | null> {
+/** afterprint (or "End session") on the café. "Printed" is only recorded when
+ * the print data was actually handed out; the café's word alone is not enough. */
+export async function cafeEnd(db: Db, h: Handoff | null, printedClaim: boolean, now: Date): Promise<Handoff | null> {
   if (!h || h.status === 'ended') return h;
+  const printed = printedClaim && h.printFetchedAt !== null;
   const r = await db.handoff.updateMany({
     where: { id: h.id, status: { in: ['waiting', 'approved'] } },
     data: {

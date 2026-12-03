@@ -113,6 +113,12 @@ export function Apply({ c, step }: { c: Controller; step: StepNo }) {
           {Object.keys(state.pending).length > 0 && ` ${Object.keys(state.pending).length} pending.`}
         </p>
       )}
+      {state.online && state.offlineBoot && (
+        <p className="banner banner--offline" role="status" data-testid="unreachable-banner">
+          Can&apos;t reach the server right now. You are seeing this device&apos;s copy; changes are kept here and sent when it
+          answers.
+        </p>
+      )}
       <main className="page page--wide">
         {locked && receipt && step !== 6 && <ReceiptCard receipt={receipt} already myDevice={me.device.label} />}
 

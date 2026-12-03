@@ -354,6 +354,23 @@ test.describe('offline', () => {
   });
 });
 
+test('server unreachable while the browser says online: opens from the device copy, then reconnects by itself', async ({ page }, info) => {
+  await startAsRohit(page, deviceOf(info));
+  await expect(page.getByText('Live', { exact: true })).toBeVisible();
+  // /api/me never answers (a dead connection, not "offline"): no 'online' event will ever come.
+  await page.route('**/api/me', () => {});
+  await page.reload();
+  await expect(page.getByTestId('unreachable-banner')).toBeVisible({ timeout: 10_000 });
+  await page.locator('#f-district').fill('Sitapur (kept while unreachable)');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  // The 5 s retry finds the server, merges, goes live and sends the edit.
+  await expect(page.getByTestId('unreachable-banner')).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByText('Live', { exact: true })).toBeVisible();
+  await expect
+    .poll(async () => ((await (await page.request.get('/api/application')).json()) as { fields: Record<string, { value: string }> }).fields.district!.value)
+    .toBe('Sitapur (kept while unreachable)');
+});
+
 test.describe('service worker updates', () => {
   // Publishes a "new version" by editing the QA build's sw.js on disk (this
   // spec runs on the same machine as the QA server), then puts it back.

@@ -40,9 +40,10 @@ function masked(kind: FieldKind, v: string): string {
 }
 
 /** Defence in depth for "plain" fields: a long number typed into, say, the
- * name field is still cut to its last 4 digits. */
-function scrubLongNumbers(v: string): string {
-  return v.replace(/\d{6,}/g, (run) => `XXXX${run.slice(-4)}`);
+ * name field is still cut to its last 4 digits, even when it is written with
+ * spaces, dashes, dots or slashes between the digits ("1492 7365 7316"). */
+export function scrubLongNumbers(v: string): string {
+  return v.replace(/\d(?:[\s\-./]*\d){5,}/g, (run) => `XXXX${run.replace(/\D/g, '').slice(-4)}`);
 }
 
 export function cafeProjection(args: {

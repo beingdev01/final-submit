@@ -5,7 +5,8 @@
 //             state: step, focused field, open preview, open panel
 //   session   the last server copy (who is logged in, the application), so the
 //             app can open with no network at all
-//   photos    the photo being cropped: working copy, crop box, size readout
+//   photos    the photo being cropped: the working copy (written when it changes)
+//   photoCrops  its crop box and size readout (small; written on every move)
 //   docs      document images already seen, so previews open offline
 //
 // Budget: at most 10 MB per application. The outbox holds at most 500 edits.
@@ -59,21 +60,33 @@ export interface StoredSession {
   savedAt: number;
 }
 
-/** The photo being cropped ("temporary calculations"). */
-export interface StoredPhoto {
+/** The photo being cropped ("temporary calculations"): the working copy... */
+export interface StoredPhotoWorking {
   applicationNo: string;
   epoch: number;
   working: Blob;
   workingSha256: string;
   width: number;
   height: number;
+  /** The server has this working copy. */
+  workingSynced: boolean;
+  updatedAt: number;
+}
+
+/** ...and, in its own small record, the crop box and readout. Dragging the box
+ * rewrites only this, never the ~200 KB image. */
+export interface StoredPhotoCrop {
+  applicationNo: string;
+  epoch: number;
+  workingSha256: string;
   crop: CropBox | null;
   readout: CropReadout | null;
-  /** The server has this working copy / this crop box. */
-  workingSynced: boolean;
+  /** The server has this crop box. */
   cropSynced: boolean;
   updatedAt: number;
 }
+
+export type StoredPhoto = StoredPhotoWorking & Omit<StoredPhotoCrop, 'workingSha256'>;
 
 export interface StoredDoc {
   key: string;
@@ -87,7 +100,8 @@ interface FsDb extends DBSchema {
   intents: { key: string; value: StoredIntent; indexes: { byApp: string } };
   drafts: { key: string; value: StoredDraft };
   session: { key: string; value: StoredSession };
-  photos: { key: string; value: StoredPhoto };
+  photos: { key: string; value: StoredPhotoWorking };
+  photoCrops: { key: string; value: StoredPhotoCrop };
   docs: { key: string; value: StoredDoc; indexes: { byApp: string } };
 }
 
@@ -104,7 +118,10 @@ export interface LocalStore {
   putSession(s: Omit<StoredSession, 'key'>): Promise<void>;
   getSession(): Promise<StoredSession | undefined>;
   deleteSession(): Promise<void>;
-  putPhoto(p: StoredPhoto): Promise<void>;
+  /** The working image: budget-checked, written only when the image changes. */
+  putPhotoWorking(p: StoredPhotoWorking): Promise<void>;
+  /** The crop box and readout: tiny, written on every move. */
+  putPhotoCrop(c: StoredPhotoCrop): Promise<void>;
   getPhoto(applicationNo: string): Promise<StoredPhoto | undefined>;
   deletePhoto(applicationNo: string): Promise<void>;
   putDoc(d: Omit<StoredDoc, 'key'>): Promise<void>;
@@ -116,6 +133,18 @@ export interface LocalStore {
 }
 
 const docKey = (applicationNo: string, kind: DocKind) => `${applicationNo}:${kind}`;
+
+/** A crop only belongs to the working copy it was made on. */
+function joinPhoto(w: StoredPhotoWorking, c: StoredPhotoCrop | undefined): StoredPhoto {
+  const mine = c && c.workingSha256 === w.workingSha256 && c.epoch === w.epoch;
+  return {
+    ...w,
+    crop: mine ? c.crop : null,
+    readout: mine ? c.readout : null,
+    cropSynced: mine ? c.cropSynced : false,
+    updatedAt: Math.max(w.updatedAt, mine ? c.updatedAt : 0),
+  };
+}
 const jsonBytes = (v: unknown) => new Blob([JSON.stringify(v ?? null)]).size;
 
 function checkOutbox(d: StoredDraft): void {
@@ -149,14 +178,21 @@ function idbStore(db: IDBPDatabase<FsDb>): LocalStore {
     async deleteSession() {
       await db.delete('session', 'current');
     },
-    async putPhoto(p) {
+    async putPhotoWorking(p) {
       const u = await store.usageFor(p.applicationNo);
       if (u.total - u.photo + p.working.size > APP_BUDGET_BYTES) throw new BudgetError('Not enough room on this device for the photo.');
       await db.put('photos', p);
     },
-    getPhoto: (applicationNo) => db.get('photos', applicationNo),
+    async putPhotoCrop(c) {
+      await db.put('photoCrops', c);
+    },
+    async getPhoto(applicationNo) {
+      const [w, c] = await Promise.all([db.get('photos', applicationNo), db.get('photoCrops', applicationNo)]);
+      return w ? joinPhoto(w, c) : undefined;
+    },
     async deletePhoto(applicationNo) {
       await db.delete('photos', applicationNo);
+      await db.delete('photoCrops', applicationNo);
     },
     async putDoc(d) {
       const key = docKey(d.applicationNo, d.kind);
@@ -170,23 +206,25 @@ function idbStore(db: IDBPDatabase<FsDb>): LocalStore {
       return d && d.sha256 === sha256 ? d.blob : undefined;
     },
     async usageFor(applicationNo) {
-      const [docs, photo, draft, intents] = await Promise.all([
+      const [docs, photo, crop, draft, intents] = await Promise.all([
         db.getAllFromIndex('docs', 'byApp', applicationNo),
         db.get('photos', applicationNo),
+        db.get('photoCrops', applicationNo),
         db.get('drafts', applicationNo),
         db.getAllFromIndex('intents', 'byApp', applicationNo),
       ]);
       const docBytes = docs.reduce((n, d) => n + d.blob.size, 0);
-      const photoBytes = (photo?.working.size ?? 0) + jsonBytes(photo?.crop);
+      const photoBytes = (photo?.working.size ?? 0) + jsonBytes(crop);
       const outbox = jsonBytes(draft) + jsonBytes(intents);
       return { total: docBytes + photoBytes + outbox, docs: docBytes, photo: photoBytes, outbox };
     },
     async clearApplication(applicationNo) {
-      const tx = db.transaction(['intents', 'drafts', 'session', 'photos', 'docs'], 'readwrite');
+      const tx = db.transaction(['intents', 'drafts', 'session', 'photos', 'photoCrops', 'docs'], 'readwrite');
       for (const k of await tx.objectStore('intents').index('byApp').getAllKeys(applicationNo)) await tx.objectStore('intents').delete(k);
       for (const k of await tx.objectStore('docs').index('byApp').getAllKeys(applicationNo)) await tx.objectStore('docs').delete(k);
       await tx.objectStore('drafts').delete(applicationNo);
       await tx.objectStore('photos').delete(applicationNo);
+      await tx.objectStore('photoCrops').delete(applicationNo);
       const s = await tx.objectStore('session').get('current');
       if (s?.me.applicationNo === applicationNo) await tx.objectStore('session').delete('current');
       await tx.done;
@@ -199,7 +237,8 @@ function idbStore(db: IDBPDatabase<FsDb>): LocalStore {
 export function memoryStore(): LocalStore {
   const intents = new Map<string, StoredIntent>();
   const drafts = new Map<string, StoredDraft>();
-  const photos = new Map<string, StoredPhoto>();
+  const photos = new Map<string, StoredPhotoWorking>();
+  const crops = new Map<string, StoredPhotoCrop>();
   const docs = new Map<string, StoredDoc>();
   let session: StoredSession | undefined;
   return {
@@ -232,14 +271,19 @@ export function memoryStore(): LocalStore {
     async deleteSession() {
       session = undefined;
     },
-    async putPhoto(p) {
+    async putPhotoWorking(p) {
       photos.set(p.applicationNo, p);
     },
+    async putPhotoCrop(c) {
+      crops.set(c.applicationNo, c);
+    },
     async getPhoto(no) {
-      return photos.get(no);
+      const w = photos.get(no);
+      return w ? joinPhoto(w, crops.get(no)) : undefined;
     },
     async deletePhoto(no) {
       photos.delete(no);
+      crops.delete(no);
     },
     async putDoc(d) {
       docs.set(docKey(d.applicationNo, d.kind), { ...d, key: docKey(d.applicationNo, d.kind) });
@@ -259,6 +303,7 @@ export function memoryStore(): LocalStore {
       for (const [k, d] of docs) if (d.applicationNo === no) docs.delete(k);
       drafts.delete(no);
       photos.delete(no);
+      crops.delete(no);
       if (session?.me.applicationNo === no) session = undefined;
     },
   };
@@ -267,7 +312,7 @@ export function memoryStore(): LocalStore {
 let storePromise: Promise<LocalStore> | null = null;
 
 export function localStore(): Promise<LocalStore> {
-  storePromise ??= openDB<FsDb>('final-submit', 2, {
+  storePromise ??= openDB<FsDb>('final-submit', 3, {
     upgrade(db, oldVersion) {
       if (oldVersion < 1) {
         const intents = db.createObjectStore('intents', { keyPath: 'intentId' });
@@ -280,6 +325,7 @@ export function localStore(): Promise<LocalStore> {
         const docs = db.createObjectStore('docs', { keyPath: 'key' });
         docs.createIndex('byApp', 'applicationNo');
       }
+      if (oldVersion < 3) db.createObjectStore('photoCrops', { keyPath: 'applicationNo' });
     },
   })
     .then(idbStore)

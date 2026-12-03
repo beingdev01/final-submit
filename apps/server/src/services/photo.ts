@@ -71,6 +71,8 @@ export async function saveWorking(
   await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Application" WHERE id = ${ctx.applicationId} FOR UPDATE`;
     await assertEditable(tx, ctx.applicationId);
+    const existing = await tx.photoDraft.findUnique({ where: { applicationId: ctx.applicationId }, select: { sha256: true } });
+    if (existing?.sha256 === sha256) return; // the same image again (a retry): keep its crop
     const data = { mime, bytes, size: bytes.byteLength, sha256, width, height, updatedByDeviceId: ctx.deviceId, updatedAt: now };
     await tx.photoDraft.upsert({
       where: { applicationId: ctx.applicationId },

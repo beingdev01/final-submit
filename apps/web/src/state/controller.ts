@@ -75,7 +75,8 @@ type Action =
   | { type: 'handoff/tick' }
   | { type: 'screen'; screen: ScreenState }
   | { type: 'restore/done' }
-  | { type: 'local'; local: Partial<LocalState> };
+  | { type: 'local'; local: Partial<LocalState> }
+  | { type: 'boot/online' };
 
 const emptyScreen = (step = 1): ScreenState => ({ step, focus: null, preview: null, panel: null });
 
@@ -147,6 +148,8 @@ function reducer(s: State, a: Action): State {
       return { ...s, restoreFocus: null };
     case 'local':
       return { ...s, local: { ...s.local, ...a.local } };
+    case 'boot/online':
+      return { ...s, offlineBoot: false };
   }
 }
 
@@ -381,7 +384,7 @@ export function useController() {
         }
         return null;
       } catch (err) {
-        if (err instanceof NetworkError) return 'Upload failed: no connection. It is kept on this device; send it again when you are online.';
+        if (err instanceof NetworkError) return 'Upload failed: no connection. Nothing was changed; choose the image again when you are back online.';
         return (err as Error).message;
       }
     },
@@ -538,6 +541,44 @@ export function useController() {
     [connectLive, flush, open, persistSession],
   );
 
+  /**
+   * The app was opened from this device's copy; the server answers again.
+   * Not a fresh open: field values merge by version (a stale GET never undoes
+   * newer edits), the outbox and screen state stay as they are, and the
+   * running Final Submit flow is kept unless the server's take changed.
+   */
+  const reconnecting = useRef<Promise<boolean> | null>(null);
+  const reconnect = useCallback((): Promise<boolean> => {
+    reconnecting.current ??= (async () => {
+      let me: MeResponse | null;
+      try {
+        me = await api<MeResponse | null>('GET', '/api/me', undefined, { timeoutMs: 8_000 });
+      } catch {
+        return false; // still unreachable: try again later
+      }
+      offlineBootRef.current = false;
+      dispatch({ type: 'boot/online' });
+      if (!me) {
+        await (await localStore()).deleteSession().catch(() => {});
+        dispatch({ type: 'boot/anon' });
+        return true;
+      }
+      if (me.applicationNo !== meRef.current?.applicationNo) {
+        await enter(me); // a different login on the server: open that one properly
+        return true;
+      }
+      meRef.current = me;
+      const app = await refetch();
+      if (app && app.epoch !== handledEpoch.current) await handleReset();
+      connectLive();
+      void flush();
+      return true;
+    })().finally(() => {
+      reconnecting.current = null;
+    });
+    return reconnecting.current;
+  }, [connectLive, enter, flush, handleReset, refetch]);
+
   const boot = useCallback(async () => {
     const store = await localStore();
     const cached = await store.getSession();
@@ -562,9 +603,17 @@ export function useController() {
   }, [enter, open]);
 
   const logout = useCallback(async () => {
-    await flush().catch(() => false);
-    await api('POST', '/api/auth/logout', {}).catch(() => {});
+    const saved = await flush().catch(() => false);
+    const unsent = Object.keys(pendingRef.current).length;
     const no = appRef.current?.applicationNo;
+    const open = no ? (await (await localStore()).intentsFor(no)).filter((i) => i.status === 'pending').length : 0;
+    // Logging out clears this device (it may be shared), so never drop unsent
+    // work, or a Final Submit whose answer is not known yet, silently.
+    const warnings: string[] = [];
+    if (!saved && unsent > 0) warnings.push(`${unsent === 1 ? '1 change has' : `${unsent} changes have`} not reached the server yet`);
+    if (open > 0) warnings.push('a Final Submit attempt has not been confirmed yet (log in again on any device to see its outcome)');
+    if (warnings.length > 0 && !confirm(`${warnings.join(', and ')}. Logging out deletes this from this device. Log out anyway?`)) return;
+    await api('POST', '/api/auth/logout', {}).catch(() => {});
     if (no) await (await localStore()).clearApplication(no).catch(() => {});
     socketRef.current?.close();
     socketRef.current = null;
@@ -592,10 +641,8 @@ export function useController() {
   useEffect(() => {
     const on = () => {
       dispatch({ type: 'online', online: true });
-      if (offlineBootRef.current) {
-        offlineBootRef.current = false;
-        void boot();
-      } else void flush();
+      if (offlineBootRef.current) void reconnect();
+      else void flush();
     };
     const off = () => dispatch({ type: 'online', online: false });
     window.addEventListener('online', on);
@@ -604,7 +651,16 @@ export function useController() {
       window.removeEventListener('online', on);
       window.removeEventListener('offline', off);
     };
-  }, [boot, flush]);
+  }, [reconnect, flush]);
+
+  // Opened from this device's copy while the browser says it is ONLINE (a slow
+  // or broken network, a 502): no 'online' event will come, so keep trying.
+  const retryWanted = state.boot === 'ready' && state.offlineBoot && state.online;
+  useEffect(() => {
+    if (!retryWanted) return;
+    const t = setInterval(() => void reconnect(), 5_000);
+    return () => clearInterval(t);
+  }, [retryWanted, reconnect]);
 
   // Fallback when the socket is down: poll so another device's submit still shows up.
   const pollWanted = state.boot === 'ready' && state.live !== 'live' && state.app?.status === 'draft' && state.online;
