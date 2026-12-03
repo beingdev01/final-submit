@@ -23,6 +23,11 @@
   /* The generated "SAMPLE PHOTO" placeholder (canvas reads these). */
   --color-sample-bg: #dfe6ee;
   --color-sample-figure: #7b8794;
+  /* Overlays: the preview dialog backdrop and the shade outside the crop box. */
+  --color-backdrop: rgb(0 0 0 / 0.55);
+  --color-crop-shade: rgb(0 0 0 / 0.5);
+  --color-crop-line: #ffffff;
+  --color-pending: #6d28d9;
 
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;

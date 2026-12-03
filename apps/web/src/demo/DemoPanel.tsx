@@ -1,9 +1,91 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DemoState, ServerRecord } from '../../../../shared/api.ts';
 import { api } from '../lib/api.ts';
+import { APP_BUDGET_BYTES, OUTBOX_CAP, localStore } from '../lib/idb.ts';
+import { kb } from '../photo/fit.ts';
+import type { Controller } from '../state/controller.ts';
+import { useSwState } from '../sw/register.ts';
+
+const mb = (n: number) => `${(n / (1024 * 1024)).toFixed(1)} MB`;
+
+interface DeviceInfo {
+  usage: { total: number; docs: number; photo: number; outbox: number };
+  intents: number;
+  estimate: { usage?: number; quota?: number } | null;
+}
+
+/** Debug: what this device holds for this application, and the browser's storage. */
+function DevicePanel({ c, open }: { c: Controller; open: boolean }) {
+  const [info, setInfo] = useState<DeviceInfo | null>(null);
+  const sw = useSwState();
+  const app = c.state.app!;
+  const { local, pending } = c.state;
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void (async () => {
+      const store = await localStore();
+      const [usage, intents, estimate] = await Promise.all([
+        store.usageFor(app.applicationNo),
+        store.intentsFor(app.applicationNo),
+        navigator.storage?.estimate?.().catch(() => null) ?? Promise.resolve(null),
+      ]);
+      if (live) setInfo({ usage, intents: intents.length, estimate });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [open, app.applicationNo, local.savedAt]);
+  return (
+    <section className="stack" data-testid="device-panel">
+      <h3>This device (debug)</h3>
+      <dl className="review__list">
+        <div>
+          <dt>Saved on this device</dt>
+          <dd>{local.savedAt ?? 'not yet'}{local.durable ? ' (IndexedDB)' : ' (memory only: storage unavailable)'}</dd>
+        </div>
+        <div>
+          <dt>Outbox (edits not yet on the server)</dt>
+          <dd>
+            {Object.keys(pending).length} of {OUTBOX_CAP} max
+          </dd>
+        </div>
+        {info && (
+          <>
+            <div>
+              <dt>This application on this device</dt>
+              <dd data-testid="app-usage">
+                {kb(info.usage.total)} of {mb(APP_BUDGET_BYTES)} budget (photo {kb(info.usage.photo)}, documents {kb(info.usage.docs)}, form and attempts{' '}
+                {kb(info.usage.outbox)})
+              </dd>
+            </div>
+            <div>
+              <dt>Final Submit attempts stored</dt>
+              <dd>{info.intents}</dd>
+            </div>
+            <div>
+              <dt>storage.estimate()</dt>
+              <dd data-testid="storage-estimate">
+                {info.estimate?.usage !== undefined ? `${mb(info.estimate.usage)} used of ${mb(info.estimate.quota ?? 0)}` : 'not available'}
+              </dd>
+            </div>
+          </>
+        )}
+        <div>
+          <dt>storage.persist()</dt>
+          <dd>{local.persisted === null ? 'not asked' : local.persisted ? 'granted: the browser will not evict this data' : 'not granted (best effort)'}</dd>
+        </div>
+        <div>
+          <dt>App shell cache</dt>
+          <dd className="mono">{sw.cache ?? 'no service worker yet'}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
 
 /** Demo mode only: per-sandbox network simulations and the server's own record. */
-export function DemoPanel({ tick, onReset }: { tick: number; onReset: () => Promise<void> }) {
+export function DemoPanel({ c, tick, onReset }: { c: Controller; tick: number; onReset: () => Promise<void> }) {
   const [rec, setRec] = useState<ServerRecord | null>(null);
   // Switch state is optimistic: it flips on click and reverts if the server refuses.
   const [demo, setDemo] = useState<DemoState>({ dropNextReply: false, loseNextRequest: false });
@@ -95,6 +177,8 @@ export function DemoPanel({ tick, onReset }: { tick: number; onReset: () => Prom
         <button type="button" className="btn btn--small" onClick={() => void reset()}>
           Reset this sandbox to the seed
         </button>
+
+        <DevicePanel c={c} open={open} />
 
         <h3>Server record</h3>
         {error && <p className="error">{error}</p>}

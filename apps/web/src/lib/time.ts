@@ -1,6 +1,6 @@
 import { formatIstTime } from '../../../../shared/time.ts';
 
-export const nowIst = () => formatIstTime(new Date());
+export const nowIst = (d: Date = new Date()) => formatIstTime(d);
 
 /** "1 h 52 min left" / "8 min left" / "passed". */
 export function timeLeft(iso: string, now = Date.now()): string {

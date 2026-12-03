@@ -55,6 +55,17 @@ export function Landing({ loggedIn }: { loggedIn: boolean }) {
           .
         </p>
       </section>
+
+      <section className="card">
+        <h2>Are you a cyber café?</h2>
+        <p>
+          Print a student&apos;s application without their password or OTP. The student approves your PC on their phone;
+          you see a masked, print-only copy for 15 minutes.
+        </p>
+        <a className="btn" href="/cafe">
+          Open the café page
+        </a>
+      </section>
     </main>
   );
 }

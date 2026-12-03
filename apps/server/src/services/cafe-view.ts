@@ -7,9 +7,11 @@
 // leave the server: the café cannot print or leak what it never receives.
 
 import type { CafeProjection, IstTime } from '../../../../shared/api.ts';
-import { DOCS, FIELDS, STEPS, type FormSnapshot } from '../../../../shared/form.ts';
+import { DOCS, FIELDS, STEPS, maskAadhaar, maskAccount, maskMobile, type FieldKind, type FormSnapshot } from '../../../../shared/form.ts';
 
-type Rule = 'plain' | 'last4';
+/** 'plain' is sent as typed (long digit runs still cut); 'masked' is sent only
+ * in its masked form, last 4 digits (the same masks the student sees). */
+type Rule = 'plain' | 'masked';
 
 export const CAFE_ALLOWLIST: Readonly<Record<string, Rule>> = {
   fullName: 'plain',
@@ -21,16 +23,20 @@ export const CAFE_ALLOWLIST: Readonly<Record<string, Rule>> = {
   yearOfStudy: 'plain',
   category: 'plain',
   bankName: 'plain',
-  accountNo: 'last4',
-  aadhaar: 'last4',
-  mobile: 'last4',
+  accountNo: 'masked',
+  aadhaar: 'masked',
+  mobile: 'masked',
 };
 
 export const SCHEME_NAME = 'State Post-Matric Scholarship 2026–27 (demo)';
 
-function last4(v: string): string {
+function masked(kind: FieldKind, v: string): string {
+  if (kind === 'aadhaar') return maskAadhaar(v);
+  if (kind === 'mobile') return maskMobile(v);
+  if (kind === 'account') return maskAccount(v);
+  // A 'masked' rule on any other kind: last 4 digits only, never the value.
   const digits = v.replace(/\D/g, '');
-  return digits ? `XXXX XXXX ${digits.slice(-4).padStart(4, 'X')}` : '';
+  return digits ? `XXXX ${digits.slice(-4)}` : '';
 }
 
 /** Defence in depth for "plain" fields: a long number typed into, say, the
@@ -51,7 +57,7 @@ export function cafeProjection(args: {
     const rule = CAFE_ALLOWLIST[f.id];
     if (!rule) continue; // not allowlisted: never sent
     const raw = args.snapshot.fields[f.id] ?? '';
-    fields.push({ label: f.label, value: rule === 'last4' ? last4(raw) : scrubLongNumbers(raw) });
+    fields.push({ label: f.label, value: rule === 'masked' ? masked(f.kind, raw) : scrubLongNumbers(raw) });
   }
   return {
     applicationNo: args.applicationNo,

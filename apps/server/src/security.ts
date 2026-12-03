@@ -7,6 +7,9 @@ const CSP = [
   "base-uri 'self'",
   "object-src 'none'",
   "form-action 'self'",
+  // blob: for images this device holds in IndexedDB (document previews that
+  // open offline, the photo crop and its 20 KB result). Nothing else widens.
+  "img-src 'self' blob:",
   // Stops the café-approval screen being framed by another site (clickjacking).
   "frame-ancestors 'none'",
 ].join('; ');

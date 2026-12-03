@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { displayValue, validateField, type FieldDef } from '../../../../shared/form.ts';
 
-export function FieldInput({ def, value, locked, onChange }: {
+export function FieldInput({ def, value, locked, pending = false, onChange }: {
   def: FieldDef;
   value: string;
   locked: boolean;
+  /** Saved on this device, not yet acknowledged by the server. */
+  pending?: boolean;
   onChange: (v: string) => void;
 }) {
   const [touched, setTouched] = useState(false);
@@ -72,6 +74,7 @@ export function FieldInput({ def, value, locked, onChange }: {
           )}
         </span>
       )}
+      {pending && !locked && <span className="field__pending">Saved on this device · not sent yet</span>}
       {error && (
         <span className="field__error" id={errId} role="alert">
           {error}

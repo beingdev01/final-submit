@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { FIELDS, STEPS, validateSnapshot, type StepNo } from '../../../../shared/form.ts';
 import { DemoPanel } from '../demo/DemoPanel.tsx';
+import { navigate } from '../lib/router.ts';
 import { timeLeft } from '../lib/time.ts';
 import { snapshotOf, valueOf, type Controller } from '../state/controller.ts';
 import { ReceiptCard, SubmitPanel } from '../submit/SubmitPanel.tsx';
@@ -8,17 +9,37 @@ import { DocumentsStep } from './DocumentsStep.tsx';
 import { FieldInput } from './FieldInput.tsx';
 import { ReviewStep } from './ReviewStep.tsx';
 
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 function SaveStatus({ c }: { c: Controller }) {
   const { save, pending, online, app } = c.state;
   if (app?.status === 'submitted') return <span className="status-pill">Locked</span>;
   const unsaved = Object.keys(pending).length;
-  if (!online) return <span className="status-pill status-pill--warn">Offline · {unsaved} change(s) kept on this device</span>;
+  if (!online) {
+    return (
+      <span className="status-pill status-pill--warn" data-testid="pending-count">
+        Offline · {plural(unsaved, 'change', 'changes')} pending
+      </span>
+    );
+  }
   if (save.state === 'saving') return <span className="status-pill">Saving…</span>;
   if (save.state === 'offline' || save.state === 'error') {
     return <span className="status-pill status-pill--warn">{save.message ?? 'Not saved yet'}</span>;
   }
-  if (unsaved > 0) return <span className="status-pill">Unsaved changes…</span>;
+  if (unsaved > 0) return <span className="status-pill">{plural(unsaved, 'change', 'changes')} pending…</span>;
+  if (save.synced && save.at) return <span className="status-pill">Synced {plural(save.synced, 'change', 'changes')} at {save.at}</span>;
   return <span className="status-pill">{save.at ? `Saved to server at ${save.at}` : 'All changes saved'}</span>;
+}
+
+function DeviceStamp({ c }: { c: Controller }) {
+  const { local } = c.state;
+  if (!local.durable) return <span className="muted">Not saved on this device (storage unavailable)</span>;
+  if (local.error) return <span className="error">{local.error}</span>;
+  return local.savedAt ? (
+    <span className="muted" data-testid="device-saved">
+      Saved on this device at {local.savedAt}
+    </span>
+  ) : null;
 }
 
 export function Apply({ c, step }: { c: Controller; step: StepNo }) {
@@ -34,6 +55,29 @@ export function Apply({ c, step }: { c: Controller; step: StepNo }) {
     document.title = `${stepInfo.title} · Final Submit`;
   }, [stepInfo.title]);
 
+  // For the offline test: when the form first painted, from navigation start.
+  useEffect(() => {
+    if (performance.getEntriesByName('fs-form-painted').length === 0) performance.mark('fs-form-painted');
+  }, []);
+
+  // After a restore: put the cursor back in the field the student was in, and
+  // scroll to that FIELD (screens differ, so never to a saved pixel offset).
+  const restoreFocus = state.restoreFocus;
+  useEffect(() => {
+    if (!restoreFocus) return;
+    const el = document.getElementById(`f-${restoreFocus}`);
+    if (el) {
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ block: 'center' });
+    }
+    actions.restoreDone();
+  }, [restoreFocus, actions]);
+
+  // Keep this device's screen state current: the step and the focused field.
+  useEffect(() => {
+    if (state.screen.step !== step) actions.syncStep(step);
+  }, [step, state.screen.step, actions]);
+
   const receipt = state.submit.phase === 'reached' ? state.submit.receipt : app.receipt;
 
   return (
@@ -44,6 +88,9 @@ export function Apply({ c, step }: { c: Controller; step: StepNo }) {
           <span className="muted">
             Application <span className="mono">{app.applicationNo}</span> · this device: {me.device.label}
           </span>
+          <button type="button" className="btn btn--small" onClick={() => navigate('/pair')}>
+            Print at a café
+          </button>
           <button type="button" className="btn btn--small" onClick={() => void actions.logout()}>
             Log out
           </button>
@@ -53,12 +100,19 @@ export function Apply({ c, step }: { c: Controller; step: StepNo }) {
             Deadline {app.deadline.time} ({timeLeft(app.deadline.iso)})
           </span>
           <SaveStatus c={c} />
+          <DeviceStamp c={c} />
           <span className="muted" title="Live updates from your other devices">
             {state.live === 'live' ? 'Live' : state.live === 'polling' ? 'Live updates: polling' : ''}
           </span>
         </div>
       </header>
 
+      {!state.online && (
+        <p className="banner banner--offline" role="status" data-testid="offline-banner">
+          You are offline. Every change is saved on this device and will be sent when you reconnect.
+          {Object.keys(state.pending).length > 0 && ` ${Object.keys(state.pending).length} pending.`}
+        </p>
+      )}
       <main className="page page--wide">
         {locked && receipt && step !== 6 && <ReceiptCard receipt={receipt} already myDevice={me.device.label} />}
 
@@ -83,7 +137,13 @@ export function Apply({ c, step }: { c: Controller; step: StepNo }) {
           </ol>
         </nav>
 
-        <section className="card">
+        <section
+          className="card"
+          onFocus={(e) => {
+            const id = (e.target as HTMLElement).id;
+            if (id.startsWith('f-')) actions.setFocus(id.slice(2));
+          }}
+        >
           <h1 className="step-title">
             Step {step} of 6: {stepInfo.title}
           </h1>
@@ -91,12 +151,19 @@ export function Apply({ c, step }: { c: Controller; step: StepNo }) {
           {step <= 4 && (
             <div className="form-grid">
               {FIELDS.filter((f) => f.step === step).map((f) => (
-                <FieldInput key={f.id} def={f} value={val(f.id)} locked={locked} onChange={(v) => actions.editField(f.id, v)} />
+                <FieldInput
+                  key={f.id}
+                  def={f}
+                  value={val(f.id)}
+                  locked={locked}
+                  pending={f.id in state.pending}
+                  onChange={(v) => actions.editField(f.id, v)}
+                />
               ))}
             </div>
           )}
 
-          {step === 5 && <DocumentsStep app={app} locked={locked} upload={actions.uploadDoc} />}
+          {step === 5 && <DocumentsStep c={c} locked={locked} />}
 
           {step === 6 && (
             <>
@@ -127,7 +194,7 @@ export function Apply({ c, step }: { c: Controller; step: StepNo }) {
           </div>
         </section>
 
-        {me.demoMode && <DemoPanel tick={state.serverTick} onReset={actions.handleReset} />}
+        {me.demoMode && <DemoPanel c={c} tick={state.serverTick} onReset={actions.handleReset} />}
 
         <p className="footnote">
           Open this application on another device: go to <span className="mono">{location.origin}/login</span> and enter{' '}

@@ -596,3 +596,351 @@ a,
 .log__actor {
   font-weight: 600;
 }
+
+/* --- M2: banners ------------------------------------------------------------ */
+.banner {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.banner--offline {
+  /* Stays in view while the student scrolls through a long step. */
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--color-warn-bg);
+  border-color: var(--color-warn-border);
+  color: var(--color-warn);
+  font-weight: 600;
+}
+
+.banner--update {
+  background: var(--color-wait-bg);
+  text-align: center;
+}
+
+.field__pending {
+  font-size: var(--text-xs);
+  color: var(--color-pending);
+}
+
+.btn--danger {
+  border-color: var(--color-error);
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+.tag--locked {
+  background: var(--color-wait-bg);
+  color: var(--color-text-muted);
+}
+
+.tag--allowed {
+  background: var(--color-ok-bg);
+  color: var(--color-ok);
+  border-color: var(--color-ok-border);
+}
+
+/* --- Café page ------------------------------------------------------------------ */
+.cafe__brand {
+  font-weight: 700;
+  color: var(--color-text-muted);
+  margin: 0 0 var(--space-3);
+}
+
+.cafe__pair-grid {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (min-width: 720px) {
+  .cafe__pair-grid {
+    grid-template-columns: 234px 1fr;
+  }
+}
+
+.qr {
+  display: block;
+  width: 232px;
+  height: 232px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.cafe__code {
+  white-space: nowrap;
+  font-size: 2.5rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  margin: var(--space-2) 0;
+}
+
+.cafe__scope {
+  background: var(--color-ok-bg);
+  border: 1px solid var(--color-ok-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+}
+
+.cafe__steps {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.cafe__steps li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.cafe__steps-print {
+  font-weight: 700;
+}
+
+/* --- Phone: approve screen and café log ----------------------------------------- */
+.approve__cafe,
+.approve__scope {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.approve__name {
+  font-size: var(--text-xl);
+}
+
+.approve__scope strong {
+  font-size: var(--text-lg);
+}
+
+.approve__preview summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 32px;
+}
+
+.handoffs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.handoff {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.handoff__head,
+.handoff__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* --- Documents: thumbnails, preview dialog, crop editor ------------------------- */
+.doc--wide {
+  grid-column: 1 / -1;
+}
+
+.doc__thumb {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  width: 100%;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--color-backdrop);
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  z-index: 10;
+}
+
+.dialog {
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  width: min(100%, 48rem);
+  max-height: calc(100vh - 2 * var(--space-4));
+  overflow: auto;
+}
+
+.dialog__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.dialog__head h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.dialog__img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--color-border);
+}
+
+.crop {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (min-width: 720px) {
+  .crop {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+  }
+}
+
+.crop__stage {
+  position: relative;
+  width: 100%;
+  max-height: 70vh;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  user-select: none;
+  touch-action: none;
+}
+
+.crop__stage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.crop__box {
+  position: absolute;
+  border: 2px solid var(--color-crop-line);
+  /* Shade everything outside the box. */
+  box-shadow: 0 0 0 100vmax var(--color-crop-shade);
+  cursor: move;
+  touch-action: none;
+}
+
+.crop__box:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.crop__side {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.crop__side input[type='range'] {
+  width: 100%;
+  min-height: var(--tap);
+}
+
+.crop__readout {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.crop__readout .field__hint {
+  display: block;
+  margin-top: var(--space-1);
+}
+
+.crop__result {
+  margin: 0;
+  display: flex;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.crop__result img {
+  border: 1px solid var(--color-border);
+}
+
+/* --- Print sheet (café) ------------------------------------------------------- */
+.print-sheet {
+  max-width: 48rem;
+  margin: var(--space-4) auto;
+  padding: var(--space-6);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.print-sheet__head h1 {
+  font-size: var(--text-lg);
+  margin: 0 0 var(--space-2);
+}
+
+.print-sheet__fields {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-4) 0;
+}
+
+.print-sheet__fields > div {
+  display: grid;
+  grid-template-columns: 14rem 1fr;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  padding: var(--space-1) 0;
+}
+
+.print-sheet__fields dt {
+  color: var(--color-text-muted);
+}
+
+.print-sheet__fields dd {
+  margin: 0;
+}
+
+.print-sheet__foot {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 480px) {
+  .print-sheet__fields > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: none;
+  }
+  .print-sheet {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    max-width: none;
+  }
+}
+
+.nowrap {
+  white-space: nowrap;
+}

@@ -167,6 +167,7 @@ d('café handoff: pair, approve, view, print once, end', () => {
     expect(view.body.view.steps).toHaveLength(6);
     expect(view.body.view.fields).toContainEqual({ label: 'Account number', value: 'XXXX XXXX 4821' });
     expect(view.body.view.fields).toContainEqual({ label: 'Aadhaar number (demo)', value: 'XXXX XXXX 7316' });
+    expect(view.body.view.fields).toContainEqual({ label: 'Mobile', value: 'XXXXX X0001' });
 
     tick(60_000);
     const print = await cafe.json<CafePrint>('POST', '/api/cafe/print', {});

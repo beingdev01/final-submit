@@ -91,7 +91,9 @@ export function createApp(deps: AppDeps): Express {
         .send('Client not built. Run `npm run build`, or use the Vite dev server on :5173.');
       return;
     }
-    res.set('Cache-Control', NO_CACHE).sendFile(indexHtml);
+    // root: send() checks only the relative part for dotfiles, so the app also
+    // works when deployed under a dot-directory (e.g. a git worktree).
+    res.set('Cache-Control', NO_CACHE).sendFile('index.html', { root: deps.webDir });
   });
 
   const onError: ErrorRequestHandler = (err, req, res, next) => {

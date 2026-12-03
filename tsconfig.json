@@ -12,6 +12,9 @@
     },
     {
       "path": "./tsconfig.webtest.json"
+    },
+    {
+      "path": "./tsconfig.e2e.json"
     }
   ]
 }
