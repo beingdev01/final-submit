@@ -8,6 +8,12 @@ import { formatIst } from './time.ts';
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..');
 
+/** Prisma errors are multi-line and start with a newline; logs want one line. */
+function oneLine(err: unknown): string {
+  const text = err instanceof Error ? err.message : String(err);
+  return text.replace(/\s+/g, ' ').trim().slice(0, 300);
+}
+
 function main(): void {
   let config;
   try {
@@ -31,6 +37,14 @@ function main(): void {
 
   // Plain http.Server so Socket.IO can attach to it later.
   const server = createServer(app);
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    console.error(
+      err.code === 'EADDRINUSE'
+        ? `[fatal] port ${config.port} on ${config.host} is already in use. Is another final-submit running?`
+        : `[fatal] server error: ${oneLine(err)}`,
+    );
+    process.exit(1);
+  });
   server.listen(config.port, config.host, () => {
     console.log(
       `final-submit listening on http://${config.host}:${config.port} ` +
@@ -42,7 +56,7 @@ function main(): void {
   // One row per start: restart history during judging week. Not fatal if the
   // DB is down; /healthz will say so.
   prisma.serverBoot.create({ data: { sha: build.sha } }).catch((err: unknown) => {
-    console.error('[boot] could not record ServerBoot:', err instanceof Error ? err.message : err);
+    console.error(`[boot] could not record ServerBoot: ${oneLine(err)}`);
   });
 
   let closing = false;
