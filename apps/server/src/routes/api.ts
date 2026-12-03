@@ -40,7 +40,9 @@ import { attemptStatus, consumeDrop, submitApplication } from '../services/submi
 
 export const SESSION_COOKIE = 'fs_session';
 
-export type Notify = (sandboxId: string, event: string, payload: unknown) => void;
+/** Push to every socket in the sandbox, except the one that caused the event
+ * (it gets its answer over HTTP). */
+export type Notify = (sandboxId: string, event: string, payload: unknown, exceptSocketId?: string) => void;
 
 export interface ApiDeps {
   db: Db;
@@ -66,6 +68,33 @@ function ctxOf(res: Response): SessionCtx {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Demo drop simulations. A bare socket.destroy() is NOT enough: when a reused
+// keep-alive connection closes before any response bytes, browsers silently
+// re-send the POST on a fresh connection (seen in Chrome during M1 testing;
+// the Idempotency-Key made that retry harmless). So each simulation sends
+// something the browser will not retry.
+
+/** "Lost before it arrived": what a browser gets from Cloudflare when the origin is never reached. */
+function simulateLostRequest(res: Response): void {
+  res
+    .status(502)
+    .set({ 'Cache-Control': NO_STORE, Connection: 'close' })
+    .type('text/plain')
+    .send('Simulated network failure: this Final Submit request was dropped before it reached the app.');
+}
+
+/** "Reply lost": the real reply starts, then the connection is cut mid-body. */
+function simulateLostReply(res: Response, status: number, body: unknown): void {
+  const full = Buffer.from(JSON.stringify(body));
+  res.status(status).set({
+    'Cache-Control': NO_STORE,
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': String(full.length),
+  });
+  res.flushHeaders();
+  res.write(full.subarray(0, Math.max(1, Math.floor(full.length / 2))), () => res.socket?.destroy());
+}
 
 /**
  * CSRF defence: every state-changing call must use a non-"simple" content
@@ -228,7 +257,7 @@ export function createApiRouter(deps: ApiDeps): Router {
       // Simulation: behave as if the request never arrived. Nothing is processed.
       await audit(db, c.sandboxId, 'simulation', 'A Final Submit request was lost before it reached the app (simulated drop)');
       await sleep(dropDelayMs);
-      req.socket.destroy();
+      simulateLostRequest(res);
       return;
     }
 
@@ -243,14 +272,17 @@ export function createApiRouter(deps: ApiDeps): Router {
       now: now(),
     });
     if (out.created && out.result.outcome === 'reached') {
-      deps.notify(c.sandboxId, 'application:submitted', out.result.receipt);
+      // Other tabs and devices learn by push. The tab that submitted learns from
+      // this reply, or, if the reply is lost, from its own status check.
+      const socketId = req.get('X-Socket-Id');
+      deps.notify(c.sandboxId, 'application:submitted', out.result.receipt, socketId && socketId.length <= 64 ? socketId : undefined);
     }
 
     if (deps.demoMode && (await consumeDrop(db, c.sandboxId, 'dropNextReply'))) {
-      // Simulation: the submission is saved, then the connection is cut before the reply.
+      // Simulation: the submission is saved, then the reply is cut off mid-way.
       await audit(db, c.sandboxId, 'simulation', 'Reply lost after the server saved the submission (simulated drop)');
       await sleep(dropDelayMs);
-      res.socket?.destroy();
+      simulateLostReply(res, out.status, out.result);
       return;
     }
     res.status(out.status).json(out.result);

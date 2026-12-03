@@ -2,7 +2,7 @@
   "name": "final-submit",
   "version": "0.0.0",
   "private": true,
-  "description": "Final Submit: exactly-once scholarship submission with a masked, revocable cyber-café handoff. SNH'26 WD-01 StateSync.",
+  "description": "Final Submit: exactly-once scholarship submission with a masked, revocable cyber-caf\u00e9 handoff. SNH'26 WD-01 StateSync.",
   "type": "module",
   "engines": {
     "node": ">=24.21.0 <25"
@@ -16,7 +16,8 @@
     "test": "vitest run",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",
@@ -29,6 +30,7 @@
     "socket.io-client": "4.8.4"
   },
   "devDependencies": {
+    "@playwright/test": "1.61.1",
     "@types/express": "5.0.6",
     "@types/node": "24.19.4",
     "@types/qrcode": "1.5.6",

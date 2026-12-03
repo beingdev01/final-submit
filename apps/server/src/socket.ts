@@ -30,8 +30,9 @@ export function attachSocket(server: HttpServer, db: Db, sessionSecret: string):
     void socket.join(room(socket.data.sandboxId as string));
   });
   return {
-    notify: (sandboxId, event, payload) => {
-      io.to(room(sandboxId)).emit(event, payload);
+    notify: (sandboxId, event, payload, exceptSocketId) => {
+      const target = io.to(room(sandboxId));
+      (exceptSocketId ? target.except(exceptSocketId) : target).emit(event, payload);
     },
     close: () => new Promise<void>((resolve) => void io.close(() => resolve())),
   };

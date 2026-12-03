@@ -13,3 +13,7 @@ node_modules/
 dist/
 *.log
 *.tsbuildinfo
+
+# Playwright output
+test-results/
+playwright-report/

@@ -131,9 +131,9 @@ d('HTTP: login, golden path, drops', () => {
     const { hash, snapshot } = await fillAndSnapshot(c);
     expect((await c.json('PUT', '/api/demo/drops', { dropNextReply: true })).status).toBe(200);
     const intent = newIntent();
-    await expect(
-      c.req('POST', '/api/application/submit', { hash, snapshot }, { 'idempotency-key': intent }),
-    ).rejects.toThrow(); // the socket is destroyed: fetch fails, no reply
+    // Headers arrive, then the body is cut: the reply cannot be read.
+    const cut = await c.req('POST', '/api/application/submit', { hash, snapshot }, { 'idempotency-key': intent });
+    await expect(cut.json()).rejects.toThrow();
     expect(await submissions(applicationNo)).toBe(1);
 
     const st = await c.json<AttemptStatus>('GET', `/api/application/attempts/${intent}`);
@@ -151,7 +151,9 @@ d('HTTP: login, golden path, drops', () => {
     const { hash, snapshot } = await fillAndSnapshot(c);
     await c.json('PUT', '/api/demo/drops', { loseNextRequest: true });
     const intent = newIntent();
-    await expect(c.req('POST', '/api/application/submit', { hash, snapshot }, { 'idempotency-key': intent })).rejects.toThrow();
+    const lost = await c.req('POST', '/api/application/submit', { hash, snapshot }, { 'idempotency-key': intent });
+    expect(lost.status).toBe(502); // what Cloudflare shows when the origin is never reached
+    expect(lost.headers.get('content-type')).toMatch(/^text\/plain/);
     expect(await submissions(applicationNo)).toBe(0);
     const st = await c.json<AttemptStatus>('GET', `/api/application/attempts/${intent}`);
     expect(st.body).toMatchObject({ intent: 'unknown', receipt: null });
@@ -182,6 +184,23 @@ d('HTTP: login, golden path, drops', () => {
     const app = await laptop.json<ApplicationDto>('GET', '/api/application');
     expect(app.body.status).toBe('submitted');
     expect(app.body.receipt?.receiptNo).toBe(receipt.receiptNo);
+  });
+
+  it('does not push the receipt back to the socket that submitted (it has the HTTP reply)', async () => {
+    const { c } = await loggedIn('Phone');
+    const { hash, snapshot } = await fillAndSnapshot(c);
+    const mine = ioClient(base, { transports: ['polling'], extraHeaders: { cookie: c.cookie }, reconnection: false });
+    const other = ioClient(base, { transports: ['polling'], extraHeaders: { cookie: c.cookie }, reconnection: false });
+    await Promise.all([mine, other].map((s) => new Promise<void>((r) => s.on('connect', () => r()))));
+    let mineGot = false;
+    mine.on('application:submitted', () => (mineGot = true));
+    const otherGot = new Promise<Receipt>((r) => other.on('application:submitted', r));
+    await c.json('POST', '/api/application/submit', { hash, snapshot }, { 'idempotency-key': newIntent(), 'x-socket-id': mine.id! });
+    await otherGot;
+    await new Promise((r) => setTimeout(r, 200));
+    mine.close();
+    other.close();
+    expect(mineGot).toBe(false);
   });
 
   it('refuses sockets without a session', async () => {
