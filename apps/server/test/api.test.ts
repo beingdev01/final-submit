@@ -217,6 +217,39 @@ d('HTTP: login, golden path, drops', () => {
     expect(anon.status).toBe(401);
   });
 
+  it('parallel OTP guesses: at most 5 are checked against one OTP', async () => {
+    const c = new Client();
+    const { body } = await c.json<{ applicationNo: string }>('POST', '/api/sandboxes', {});
+    await c.json('POST', '/api/auth/otp', { applicationNo: body.applicationNo });
+    const results = await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        c
+          .req('POST', '/api/auth/verify', { applicationNo: body.applicationNo, otp: String(i).padStart(6, '9'), deviceLabel: 'Phone' })
+          .then(async (r) => (r.status === 200 ? 'ok' : ((await r.json()) as { error: string }).error)),
+      ),
+    );
+    // Only these were actually compared against the OTP. Everything else was
+    // refused before comparison (locked, or the OTP was already cleared).
+    const compared = results.filter((e) => e === 'ok' || e === 'otp_wrong');
+    expect(compared.length).toBeLessThanOrEqual(4); // the 5th wrong try locks (429)
+    expect(results.every((e) => ['ok', 'otp_wrong', 'otp_locked', 'otp_expired'].includes(e))).toBe(true);
+  });
+
+  it('refuses a new OTP within the cooldown', async () => {
+    const c = new Client();
+    const { body } = await c.json<{ applicationNo: string }>('POST', '/api/sandboxes', {});
+    expect((await c.req('POST', '/api/auth/otp', { applicationNo: body.applicationNo })).status).toBe(200);
+    const again = await c.json<{ error: string }>('POST', '/api/auth/otp', { applicationNo: body.applicationNo });
+    expect(again.status).toBe(429);
+    expect(again.body.error).toBe('otp_cooldown');
+  });
+
+  it('400s a malformed snapshot instead of crashing (fields: null)', async () => {
+    const { c } = await loggedIn();
+    const r = await c.json<{ error: string }>('POST', '/api/application/submit', { hash: 'a'.repeat(64), snapshot: { fields: null, docs: null } }, { 'idempotency-key': newIntent() });
+    expect(r.status).toBe(400);
+  });
+
   it('locks the OTP after 5 wrong tries', async () => {
     const c = new Client();
     const { body } = await c.json<{ applicationNo: string }>('POST', '/api/sandboxes', {});

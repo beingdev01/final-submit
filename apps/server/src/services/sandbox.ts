@@ -24,6 +24,8 @@ export class ServiceError extends Error {
 
 export const OTP_TTL_MS = 5 * 60 * 1000;
 export const OTP_MAX_ATTEMPTS = 5;
+/** A new OTP cannot be requested sooner than this after the last one. */
+export const OTP_COOLDOWN_MS = 20 * 1000;
 export const SESSION_TTL_MS = SANDBOX_TTL_MS;
 
 export async function deleteExpiredSandboxes(db: Db, now: Date): Promise<number> {
@@ -79,6 +81,8 @@ export async function createSandbox(db: Db, now: Date): Promise<{ sandboxId: str
 export async function resetSandbox(db: Db, sandboxId: string, now: Date, actor: string): Promise<number> {
   return db.$transaction(async (tx) => {
     const app = await tx.application.findUniqueOrThrow({ where: { sandboxId } });
+    // Same lock as submit and saves: a reset can never interleave with a submit.
+    await tx.$queryRaw`SELECT id FROM "Application" WHERE id = ${app.id} FOR UPDATE`;
     const current = await tx.fieldValue.findMany({ where: { applicationId: app.id } });
     await tx.submission.deleteMany({ where: { applicationId: app.id } });
     await tx.submitAttempt.deleteMany({ where: { applicationId: app.id } });
@@ -109,6 +113,13 @@ export async function issueOtp(
   const sb = await db.sandbox.findUnique({ where: { applicationNo } });
   if (!sb || sb.expiresAt < now) {
     throw new ServiceError(404, 'unknown_application', 'No application with that number. Check it, or start a new one.');
+  }
+  if (sb.otpExpiresAt) {
+    const sinceIssue = now.getTime() - (sb.otpExpiresAt.getTime() - OTP_TTL_MS);
+    if (sinceIssue < OTP_COOLDOWN_MS) {
+      const wait = Math.ceil((OTP_COOLDOWN_MS - sinceIssue) / 1000);
+      throw new ServiceError(429, 'otp_cooldown', `Wait ${wait} s before requesting a new OTP.`);
+    }
   }
   const otp = newOtp();
   await db.sandbox.update({
@@ -143,16 +154,24 @@ export async function verifyOtp(
   if (!sb.otpHash || !sb.otpExpiresAt || sb.otpExpiresAt < now) {
     throw new ServiceError(400, 'otp_expired', 'That OTP has expired. Request a new one.');
   }
-  if (!safeEqualHex(sb.otpHash, hmac(secret, `${sb.id}:${args.otp}`))) {
-    const attempts = sb.otpAttempts + 1;
-    const exhausted = attempts >= OTP_MAX_ATTEMPTS;
-    await db.sandbox.update({
-      where: { id: sb.id },
-      data: exhausted ? { otpHash: null, otpExpiresAt: null, otpAttempts: 0 } : { otpAttempts: attempts },
-    });
-    throw exhausted
-      ? new ServiceError(429, 'otp_locked', 'Too many wrong tries. Request a new OTP.')
-      : new ServiceError(400, 'otp_wrong', `Wrong OTP. ${OTP_MAX_ATTEMPTS - attempts} tries left.`);
+  // Consume one attempt atomically BEFORE comparing, so parallel guesses
+  // cannot all be checked against the same OTP.
+  const claimed = await db.$queryRaw<{ otpHash: string; otpAttempts: number }[]>`
+    UPDATE "Sandbox" SET "otpAttempts" = "otpAttempts" + 1
+    WHERE id = ${sb.id} AND "otpHash" IS NOT NULL AND "otpAttempts" < ${OTP_MAX_ATTEMPTS}
+    RETURNING "otpHash", "otpAttempts"`;
+  const claim = claimed[0];
+  if (!claim) {
+    await db.sandbox.updateMany({ where: { id: sb.id }, data: { otpHash: null, otpExpiresAt: null, otpAttempts: 0 } });
+    throw new ServiceError(429, 'otp_locked', 'Too many wrong tries. Request a new OTP.');
+  }
+  if (!safeEqualHex(claim.otpHash, hmac(secret, `${sb.id}:${args.otp}`))) {
+    const left = OTP_MAX_ATTEMPTS - claim.otpAttempts;
+    if (left <= 0) {
+      await db.sandbox.updateMany({ where: { id: sb.id }, data: { otpHash: null, otpExpiresAt: null, otpAttempts: 0 } });
+      throw new ServiceError(429, 'otp_locked', 'Too many wrong tries. Request a new OTP.');
+    }
+    throw new ServiceError(400, 'otp_wrong', `Wrong OTP. ${left} ${left === 1 ? 'try' : 'tries'} left.`);
   }
   const deviceId = randomUUID();
   const token = newToken();

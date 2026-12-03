@@ -69,6 +69,15 @@ function ctxOf(res: Response): SessionCtx {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const isStringMap = (v: unknown): v is Record<string, string> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every((x) => typeof x === 'string');
+
+function isSnapshot(v: unknown): v is FormSnapshot {
+  if (typeof v !== 'object' || v === null) return false;
+  const s = v as { fields?: unknown; docs?: unknown };
+  return isStringMap(s.fields) && isStringMap(s.docs);
+}
+
 // Demo drop simulations. A bare socket.destroy() is NOT enough: when a reused
 // keep-alive connection closes before any response bytes, browsers silently
 // re-send the POST on a fresh connection (seen in Chrome during M1 testing;
@@ -248,9 +257,9 @@ export function createApiRouter(deps: ApiDeps): Router {
     const intentId = req.get('Idempotency-Key') ?? '';
     if (!isUuid(intentId)) return fail(res, 400, 'bad_idempotency_key', 'Idempotency-Key must be a UUID.');
     const hash = String(req.body?.hash ?? '');
-    const snapshot = req.body?.snapshot as FormSnapshot | undefined;
-    if (!/^[0-9a-f]{64}$/.test(hash) || !snapshot || typeof snapshot.fields !== 'object' || typeof snapshot.docs !== 'object') {
-      return fail(res, 400, 'bad_request', 'Expected { hash, snapshot }.');
+    const snapshot = req.body?.snapshot as unknown;
+    if (!/^[0-9a-f]{64}$/.test(hash) || !isSnapshot(snapshot)) {
+      return fail(res, 400, 'bad_request', 'Expected { hash, snapshot: { fields, docs } } with string values.');
     }
 
     if (deps.demoMode && (await consumeDrop(db, c.sandboxId, 'loseNextRequest'))) {

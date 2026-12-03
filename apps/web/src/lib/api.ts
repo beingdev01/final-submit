@@ -11,7 +11,7 @@ export class ApiError extends Error {
   }
 }
 
-/** We do not know what happened: no reply, a timeout, or a proxy error page. */
+/** We do not know what happened: no reply, a timeout, a cut-off body, or a proxy error page. */
 export class NetworkError extends Error {
   readonly kind: 'offline' | 'timeout' | 'network' | 'gateway';
   constructor(kind: NetworkError['kind'], message: string) {
@@ -27,12 +27,20 @@ export interface RequestOptions {
   raw?: Blob;
 }
 
+export interface Reply {
+  status: number;
+  /** Parsed JSON body (undefined for 204). */
+  data: unknown;
+}
+
 /**
- * fetch with a hard timeout (no request spins forever), JSON in/out, and one
- * rule: anything that is not a JSON answer from our app is a NetworkError,
- * because a 502/520 from Cloudflare or Caddy says nothing about what our server did.
+ * fetch with ONE hard deadline covering the whole exchange (headers AND
+ * body), so no request can spin forever, even when a mobile connection
+ * stalls half-open after the headers. Anything that is not a complete JSON
+ * answer from our app is a NetworkError: a 502/520 page from Cloudflare or
+ * Caddy, or a reply cut off mid-body, says nothing about what our server did.
  */
-export async function request(method: string, url: string, body?: unknown, o: RequestOptions = {}): Promise<Response> {
+export async function call(method: string, url: string, body?: unknown, o: RequestOptions = {}): Promise<Reply> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     throw new NetworkError('offline', 'You are offline.');
   }
@@ -47,33 +55,36 @@ export async function request(method: string, url: string, body?: unknown, o: Re
     payload = JSON.stringify(body);
     headers['content-type'] = 'application/json';
   }
-  let res: Response;
   try {
-    res = await fetch(url, { method, headers, body: payload, signal: ctrl.signal, credentials: 'same-origin', cache: 'no-store' });
-  } catch {
-    throw ctrl.signal.aborted
-      ? new NetworkError('timeout', 'The server did not answer in time.')
-      : new NetworkError('network', 'The connection failed.');
+    let res: Response;
+    let text: string;
+    try {
+      res = await fetch(url, { method, headers, body: payload, signal: ctrl.signal, credentials: 'same-origin', cache: 'no-store' });
+      text = await res.text(); // still under the same deadline
+    } catch {
+      throw ctrl.signal.aborted
+        ? new NetworkError('timeout', 'The server did not answer in time.')
+        : new NetworkError('network', 'The connection failed or the reply was cut off.');
+    }
+    if (res.status === 204) return { status: 204, data: undefined };
+    const isJson = (res.headers.get('content-type') ?? '').includes('application/json');
+    if (!isJson) {
+      if (res.status >= 500) throw new NetworkError('gateway', `The network returned ${res.status}.`);
+      throw new ApiError(res.status, 'unexpected_reply', `Unexpected reply (${res.status}).`);
+    }
+    try {
+      return { status: res.status, data: JSON.parse(text) as unknown };
+    } catch {
+      throw new NetworkError('gateway', 'The reply was cut off.');
+    }
   } finally {
     clearTimeout(timer);
   }
-  const isJson = (res.headers.get('content-type') ?? '').includes('application/json');
-  if (!isJson && res.status >= 500) throw new NetworkError('gateway', `The network returned ${res.status}.`);
-  return res;
 }
 
 export async function api<T>(method: string, url: string, body?: unknown, o?: RequestOptions): Promise<T> {
-  const res = await request(method, url, body, o);
-  if (res.status === 204) return undefined as T;
-  let data: unknown;
-  try {
-    data = await res.json();
-  } catch {
-    throw new NetworkError('gateway', 'The reply was cut off.');
-  }
-  if (!res.ok) {
-    const e = data as Partial<ApiErrorBody>;
-    throw new ApiError(res.status, e.error ?? 'error', e.message ?? `Request failed (${res.status}).`);
-  }
-  return data as T;
+  const r = await call(method, url, body, o);
+  if (r.status >= 200 && r.status < 300) return r.data as T;
+  const e = (r.data ?? {}) as Partial<ApiErrorBody>;
+  throw new ApiError(r.status, e.error ?? 'error', e.message ?? `Request failed (${r.status}).`);
 }

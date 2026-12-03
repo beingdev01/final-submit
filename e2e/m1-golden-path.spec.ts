@@ -195,3 +195,25 @@ test('server rule: income above the limit is "Arrived but rejected" with the ste
   await expect(page.getByTestId('receipt')).toBeVisible();
   expect(await serverSubmissions(page)).toBe('1 submission(s), 2 attempt(s)');
 });
+
+test('demo reset between takes: back to the seed, receipt gone, one reset logged', async ({ page }, info) => {
+  const appNo = await startAsRohit(page, 'Phone');
+  note('reset', appNo, info.project.name);
+  await fillRemainingSteps(page);
+  await page.getByTestId('final-submit').click();
+  await expect(page.getByTestId('receipt')).toBeVisible();
+  await openDemo(page);
+  page.once('dialog', (d) => void d.accept());
+  await page.getByRole('button', { name: 'Reset this sandbox to the seed' }).click();
+  await expect(page).toHaveURL(/\/apply\/1$/);
+  await expect(page.getByTestId('receipt')).toHaveCount(0);
+  await page.getByRole('button', { name: /^4 Bank/ }).click();
+  await expect(page.getByLabel('IFSC')).toHaveValue('');
+  await expect(page.getByLabel('IFSC')).toBeEnabled();
+  const rec = (await (await page.request.get('/api/application/server-record')).json()) as {
+    submission: unknown;
+    audit: { action: string }[];
+  };
+  expect(rec.submission).toBeNull();
+  expect(rec.audit.filter((a) => a.action.startsWith('Sandbox reset')).length).toBe(1);
+});

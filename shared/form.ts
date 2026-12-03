@@ -183,12 +183,23 @@ export function validateField(def: FieldDef, value: string): string | null {
     case 'ifsc':
       return /^[A-Z]{4}0[A-Z0-9]{6}$/.test(v) ? null : 'IFSC is 11 characters, like DEMO0004821.';
     case 'date':
-      return /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? null : 'Enter a valid date.';
+      return isRealDate(v) ? null : 'Enter a real date between 1900 and today.';
     case 'select':
       return def.options?.includes(v) ? null : 'Choose an option.';
     default:
       return null;
   }
+}
+
+/** YYYY-MM-DD that exists on the calendar (no 31 Feb), from 1900 up to today. */
+export function isRealDate(v: string, now: Date = new Date()): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = Date.UTC(y, mo - 1, d);
+  const back = new Date(t);
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) return false;
+  return y >= 1900 && t <= now.getTime();
 }
 
 export interface Problem {

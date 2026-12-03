@@ -10,6 +10,7 @@ import { localStore, type StoredDraft } from '../lib/idb.ts';
 import { navigate } from '../lib/router.ts';
 import { nowIst } from '../lib/time.ts';
 import { SubmitFlow, browserFlowDeps, type SubmitView } from '../submit/flow.ts';
+import { mergeApp } from './merge.ts';
 
 type Pending = Record<string, { value: string; baseVersion: number }>;
 
@@ -118,6 +119,9 @@ export function useController() {
   const pendingRef = useRef<Pending>({});
   const meRef = useRef<MeResponse | null>(null);
   const submitPhase = useRef<SubmitView['phase']>('idle');
+  const flowGen = useRef(0);
+  const resetting = useRef<Promise<void> | null>(null);
+  const handledEpoch = useRef<number | null>(null);
 
   const flowRef = useRef<SubmitFlow | null>(null);
   const socketRef = useRef<Socket | null>(null);
@@ -139,15 +143,16 @@ export function useController() {
     await store.putDraft(draft);
   }, []);
 
-  const setApp = useCallback((app: ApplicationDto) => {
-    appRef.current = app;
-    dispatch({ type: 'app/loaded', app });
+  /** Apply a fetched copy without letting a stale GET undo newer local state. */
+  const setApp = useCallback((fetched: ApplicationDto) => {
+    appRef.current = mergeApp(appRef.current, fetched);
+    dispatch({ type: 'app/loaded', app: appRef.current });
+    return appRef.current;
   }, []);
 
   const refetch = useCallback(async () => {
     try {
-      const app = await api<ApplicationDto>('GET', '/api/application');
-      setApp(app);
+      const app = setApp(await api<ApplicationDto>('GET', '/api/application'));
       if (app.receipt) await flowRef.current?.applyReceipt(app.receipt);
       return app;
     } catch (err) {
@@ -251,8 +256,11 @@ export function useController() {
   }, []);
 
   const startFlow = useCallback((app: ApplicationDto) => {
+    const gen = ++flowGen.current;
     flowRef.current?.dispose();
+    flowRef.current = null;
     void localStore().then((store) => {
+      if (gen !== flowGen.current) return; // a newer start superseded this one
       const flow = new SubmitFlow(browserFlowDeps(store, () => socketRef.current?.id), app.applicationNo, app.epoch, (view) => {
         submitPhase.current = view.phase;
         dispatch({ type: 'submit/view', view });
@@ -290,21 +298,30 @@ export function useController() {
 
   const checkNow = useCallback(() => flowRef.current?.wake(), []);
 
-  const handleReset = useCallback(async () => {
-    const old = appRef.current;
-    const me = meRef.current;
-    if (!old || !me) return;
-    const store = await localStore();
-    for (const i of await store.intentsFor(old.applicationNo)) await store.deleteIntent(i.intentId);
-    await store.deleteDraft(old.applicationNo);
-    const app = await api<ApplicationDto>('GET', '/api/application');
-    appRef.current = app;
-    pendingRef.current = {};
-    submitPhase.current = 'idle';
-    dispatch({ type: 'boot/ready', me, app, pending: {} });
-    dispatch({ type: 'submit/view', view: { phase: 'idle' } });
-    startFlow(app);
-    navigate('/apply/1');
+  // Runs from the Reset button AND from the 'application:reset' push; the
+  // in-flight guard and the epoch check make the second call a no-op.
+  const handleReset = useCallback((): Promise<void> => {
+    resetting.current ??= (async () => {
+      const old = appRef.current;
+      const me = meRef.current;
+      if (!old || !me) return;
+      const app = await api<ApplicationDto>('GET', '/api/application');
+      if (app.epoch === handledEpoch.current) return;
+      handledEpoch.current = app.epoch;
+      const store = await localStore();
+      for (const i of await store.intentsFor(old.applicationNo)) await store.deleteIntent(i.intentId);
+      await store.deleteDraft(old.applicationNo);
+      appRef.current = app;
+      pendingRef.current = {};
+      submitPhase.current = 'idle';
+      dispatch({ type: 'boot/ready', me, app, pending: {} });
+      dispatch({ type: 'submit/view', view: { phase: 'idle' } });
+      startFlow(app);
+      navigate('/apply/1');
+    })().finally(() => {
+      resetting.current = null;
+    });
+    return resetting.current;
   }, [startFlow]);
 
   const connectLive = useCallback(() => {
@@ -333,8 +350,13 @@ export function useController() {
       appRef.current = app;
       pendingRef.current = pending;
       meRef.current = me;
+      handledEpoch.current = app.epoch;
       dispatch({ type: 'boot/ready', me, app, pending });
       startFlow(app);
+      // The server binds a socket to a sandbox at handshake, so a login
+      // (possibly into a different application) always gets a fresh socket.
+      socketRef.current?.close();
+      socketRef.current = null;
       connectLive();
       if (Object.keys(pending).length > 0) void flush();
       return { app, draftStep: draft && draft.epoch === app.epoch ? draft.step : null };

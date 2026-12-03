@@ -77,6 +77,21 @@ describe('SubmitFlow (browser half of exactly-once)', () => {
     expect(h.flow.current.phase).toBe('reached');
   });
 
+  it('after "never arrived", a request that lands late still turns into the receipt', async () => {
+    let landed = false;
+    const h = harness({
+      post: async () => ({ kind: 'unknown' }),
+      status: async (id) =>
+        landed ? { intent: 'known', epoch: 0, outcome: 'reached', receipt: { ...receipt, intentId: id } } : { intent: 'unknown', epoch: 0, receipt: null },
+    });
+    await h.flow.submit(snap());
+    expect(h.flow.current.phase).toBe('never_arrived');
+    landed = true; // the slow request commits now
+    await new Promise((r) => setTimeout(r, 50)); // background re-check (5 s, scaled)
+    expect(h.flow.current.phase).toBe('reached');
+    expect(h.posts).toHaveLength(1);
+  });
+
   it('a double tap sends exactly one request', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));

@@ -61,6 +61,14 @@ describe('validation', () => {
     expect(validateField(def('lastExamPercent'), '101')).not.toBeNull();
     expect(validateField(def('pincode'), '261001')).toBeNull();
   });
+  it('rejects impossible or out-of-range dates', () => {
+    expect(validateField(def('dob'), '2006-03-14')).toBeNull();
+    expect(validateField(def('dob'), '2006-02-31')).not.toBeNull();
+    expect(validateField(def('dob'), '2006-13-01')).not.toBeNull();
+    expect(validateField(def('dob'), '9999-12-31')).not.toBeNull();
+    expect(validateField(def('dob'), '1899-12-31')).not.toBeNull();
+    expect(validateField(def('dob'), '2024-02-29')).toBeNull();
+  });
   it('normalises spaces, commas and IFSC case', () => {
     expect(normalizeValue(def('aadhaar'), '1234 5678 9012')).toBe('123456789012');
     expect(normalizeValue(def('annualIncome'), '1,80,000')).toBe('180000');

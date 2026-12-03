@@ -2,23 +2,28 @@ import { useState } from 'react';
 import type { ApplicationDto } from '../../../../shared/api.ts';
 import { DOCS, DOC_MIME, MAX_DOC_BYTES, type DocKind } from '../../../../shared/form.ts';
 
+/** Canvas cannot use var(--…), so read the design tokens' computed values. */
+function token(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
 /** A placeholder passport photo drawn on a canvas (PNG), so a judge needs no file. */
 async function samplePhoto(): Promise<Blob> {
   const c = document.createElement('canvas');
   c.width = 240;
   c.height = 300;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#dfe6ee';
+  g.fillStyle = token('--color-sample-bg');
   g.fillRect(0, 0, 240, 300);
-  g.fillStyle = '#7b8794';
+  g.fillStyle = token('--color-sample-figure');
   g.beginPath();
   g.arc(120, 115, 52, 0, Math.PI * 2);
   g.fill();
   g.beginPath();
   g.ellipse(120, 300, 100, 110, 0, Math.PI, 0);
   g.fill();
-  g.fillStyle = '#b42318';
-  g.font = 'bold 22px sans-serif';
+  g.fillStyle = token('--color-error');
+  g.font = `bold 22px ${token('--font-sans')}`;
   g.textAlign = 'center';
   g.fillText('SAMPLE PHOTO', 120, 34);
   return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('canvas'))), 'image/png'));

@@ -12,7 +12,7 @@
 
 import type { AttemptStatus, Receipt, SubmitResult } from '../../../../shared/api.ts';
 import type { FormSnapshot, StepNo } from '../../../../shared/form.ts';
-import { ApiError, NetworkError, request } from '../lib/api.ts';
+import { ApiError, NetworkError, call } from '../lib/api.ts';
 import { fingerprint } from '../lib/hash.ts';
 import type { LocalStore, StoredIntent } from '../lib/idb.ts';
 
@@ -45,34 +45,30 @@ export function browserFlowDeps(store: LocalStore, socketId: () => string | unde
   return {
     store,
     async post(intentId, body) {
-      let res: Response;
       const sid = socketId();
+      let r;
       try {
-        res = await request('POST', '/api/application/submit', body, {
+        r = await call('POST', '/api/application/submit', body, {
           timeoutMs: 15_000,
           headers: { 'Idempotency-Key': intentId, ...(sid ? { 'X-Socket-Id': sid } : {}) },
         });
-      } catch {
-        return { kind: 'unknown' };
+      } catch (err) {
+        if (err instanceof ApiError) return { kind: 'error', status: err.status, message: err.message };
+        return { kind: 'unknown' }; // timeout, cut connection, cut body, proxy error page
       }
-      let data: Partial<SubmitResult & { message: string }> = {};
-      try {
-        data = await res.json();
-      } catch {
-        return { kind: 'unknown' };
-      }
-      if ([200, 201, 409, 422].includes(res.status) && typeof data.outcome === 'string') {
+      const data = (r.data ?? {}) as Partial<SubmitResult & { message: string }>;
+      if ([200, 201, 409, 422].includes(r.status) && typeof data.outcome === 'string') {
         return { kind: 'answer', result: data as SubmitResult };
       }
-      return { kind: 'error', status: res.status, message: data.message ?? `Request failed (${res.status}).` };
+      return { kind: 'error', status: r.status, message: data.message ?? `Request failed (${r.status}).` };
     },
     async status(intentId) {
-      const res = await request('GET', `/api/application/attempts/${intentId}`, undefined, { timeoutMs: 8_000 });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-        throw new ApiError(res.status, body.error ?? 'error', body.message ?? 'Status check failed.');
+      const r = await call('GET', `/api/application/attempts/${intentId}`, undefined, { timeoutMs: 8_000 });
+      if (r.status !== 200) {
+        const body = (r.data ?? {}) as { error?: string; message?: string };
+        throw new ApiError(r.status, body.error ?? 'error', body.message ?? 'Status check failed.');
       }
-      return (await res.json()) as AttemptStatus;
+      return r.data as AttemptStatus;
     },
     online: () => navigator.onLine,
     newId: () => crypto.randomUUID(),
@@ -153,6 +149,8 @@ export class SubmitFlow {
     const p = this.view.phase;
     if (p === 'sending' || p === 'checking' || p === 'reached') return;
     this.busy = true;
+    this.gen += 1; // stop a background late-arrival watch, if any
+    this.wake();
     try {
       const hash = await fingerprint(snapshot);
       const open = (await this.pending()).filter((i) => i.epoch === this.epoch);
@@ -245,7 +243,14 @@ export class SubmitFlow {
         if (st.intent === 'known') return await this.resolve(intent, st);
         if (st.receipt) return await this.resolve(intent, { outcome: 'already_submitted', receipt: st.receipt });
         unknowns += 1;
-        if (unknowns >= 2) return this.set({ phase: 'never_arrived' }); // intent stays pending: reused by "Submit now"
+        if (unknowns >= 2) {
+          // The intent stays pending, so "Submit now" reuses it. Keep checking
+          // quietly in case a slow request still lands: this tab is left out
+          // of the receipt push, so nobody else will tell it.
+          this.set({ phase: 'never_arrived' });
+          void this.watchLate(intent, g);
+          return;
+        }
         this.set({ phase: 'checking', offline: false, note: CHECKING });
         await this.sleep(2_000);
       } catch (err) {
@@ -264,6 +269,23 @@ export class SubmitFlow {
               : CHECKING,
         });
         await this.sleep(waitMs);
+      }
+    }
+  }
+
+  /** After "Never arrived": re-check every 5 s for 2 minutes, in case the request lands late. */
+  private async watchLate(intent: StoredIntent, g: number): Promise<void> {
+    const live = () => g === this.gen && !this.disposed && this.view.phase === 'never_arrived';
+    for (let i = 0; i < 24 && live(); i++) {
+      await this.sleep(5_000);
+      if (!live() || !this.deps.online()) continue;
+      try {
+        const st = await this.deps.status(intent.intentId);
+        if (!live()) return;
+        if (st.intent === 'known') return await this.resolve(intent, st);
+        if (st.receipt) return await this.resolve(intent, { outcome: 'already_submitted', receipt: st.receipt });
+      } catch {
+        // Keep watching; the student can also press "Submit now".
       }
     }
   }
