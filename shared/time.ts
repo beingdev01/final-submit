@@ -30,6 +30,12 @@ export function formatIstTime(date: Date): string {
   return `${p.hour}:${p.minute}:${p.second} IST`;
 }
 
+/** "18:42 IST" (the phone's café log: "Printed at 09:12 IST"). */
+export function formatIstHm(date: Date): string {
+  const p = pick(date);
+  return `${p.hour}:${p.minute} IST`;
+}
+
 /** Both forms plus ISO, for API responses. */
 export function istTime(date: Date): { iso: string; full: string; time: string } {
   return { iso: date.toISOString(), full: formatIst(date), time: formatIstTime(date) };

@@ -83,7 +83,7 @@ describe('validation', () => {
 describe('masking', () => {
   it('keeps only the last 4 digits', () => {
     expect(maskAadhaar('149273657316')).toBe('XXXX XXXX 7316');
-    expect(maskAccount('30210004821')).toBe('XXXXXXX4821');
+    expect(maskAccount('30210004821')).toBe('XXXX XXXX 4821');
     expect(maskMobile('9000000001')).toBe('XXXXX X0001');
     expect(displayValue(fieldDef('annualIncome')!, '180000')).toBe('₹1,80,000');
   });

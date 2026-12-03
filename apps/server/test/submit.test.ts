@@ -150,7 +150,7 @@ d('exactly-once Final Submit', () => {
     const a = await args();
     await submitApplication(db, a);
     const before = await db.fieldValue.findUniqueOrThrow({ where: { applicationId_field: { applicationId: a.applicationId, field: 'ifsc' } } });
-    const epoch = await resetSandbox(db, a.sandboxId, new Date(), 'test');
+    const { epoch } = await resetSandbox(db, a.sandboxId, new Date(), 'test');
     expect(epoch).toBe(1);
     expect(await count(a.applicationId)).toBe(0);
     const after = await db.fieldValue.findUniqueOrThrow({ where: { applicationId_field: { applicationId: a.applicationId, field: 'ifsc' } } });

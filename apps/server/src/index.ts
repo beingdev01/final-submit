@@ -5,6 +5,7 @@ import { readBuildInfo } from './build-info.ts';
 import { ConfigError, loadConfig } from './config.ts';
 import { checkDb, prisma } from './db.ts';
 import { createApiRouter, type Notify } from './routes/api.ts';
+import type { NotifyHandoff } from './routes/handoff.ts';
 import { attachSocket } from './socket.ts';
 import { formatIst } from '../../../shared/time.ts';
 
@@ -33,12 +34,14 @@ function main(): void {
   // Socket.IO attaches after the app's request handler, and the API needs its
   // notifier, so the notifier is bound late.
   let notify: Notify = () => {};
+  let notifyHandoff: NotifyHandoff = () => {};
   const api = createApiRouter({
     db: prisma,
     sessionSecret: config.sessionSecret,
     secureCookies: config.publicOrigin.startsWith('https://'),
     demoMode: config.demoMode,
     notify: (...args) => notify(...args),
+    notifyHandoff: (...args) => notifyHandoff(...args),
   });
   const app = createApp({
     sha: build.sha,
@@ -51,6 +54,7 @@ function main(): void {
   const server = createServer(app);
   const socket = attachSocket(server, prisma, config.sessionSecret);
   notify = socket.notify;
+  notifyHandoff = socket.notifyHandoff;
   server.on('error', (err: NodeJS.ErrnoException) => {
     console.error(
       err.code === 'EADDRINUSE'

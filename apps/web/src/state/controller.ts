@@ -366,7 +366,11 @@ export function useController() {
 
   const boot = useCallback(async () => {
     try {
-      const me = await api<MeResponse>('GET', '/api/me');
+      const me = await api<MeResponse | null>('GET', '/api/me');
+      if (!me) {
+        dispatch({ type: 'boot/anon' });
+        return;
+      }
       await enter(me);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) dispatch({ type: 'boot/anon' });

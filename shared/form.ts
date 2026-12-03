@@ -92,13 +92,23 @@ export const FIELDS: readonly FieldDef[] = [
 export type DocKind = 'photo' | 'incomeCert' | 'casteCert';
 
 export const DOCS: readonly { kind: DocKind; label: string; hint: string }[] = [
-  { kind: 'photo', label: 'Passport photo', hint: 'JPEG, PNG or WebP, up to 2 MB.' },
-  { kind: 'incomeCert', label: 'Income certificate', hint: 'Sample document pre-attached.' },
-  { kind: 'casteCert', label: 'Caste certificate', hint: 'Sample document pre-attached.' },
+  { kind: 'photo', label: 'Passport photo', hint: 'Cropped on this device to 240×300 px and at most 20 KB.' },
+  { kind: 'incomeCert', label: 'Income certificate', hint: 'Sample document pre-attached. Images only: resized to 1600 px, at most 400 KB.' },
+  { kind: 'casteCert', label: 'Caste certificate', hint: 'Sample document pre-attached. Images only: resized to 1600 px, at most 400 KB.' },
 ];
 
 export const DOC_STEP: StepNo = 5;
-export const MAX_DOC_BYTES = 2 * 1024 * 1024;
+export const KB = 1024;
+/** What the server accepts per document. The browser resizes and compresses
+ * to fit before uploading, so a phone photo of any size works. */
+export const DOC_MAX_BYTES: Record<DocKind, number> = { photo: 20 * KB, incomeCert: 400 * KB, casteCert: 400 * KB };
+/** The largest upload of any kind (the request body limit). */
+export const MAX_DOC_BYTES = 400 * KB;
+/** The photo's working copy: 1200 px on the long edge, about 150–300 KB. */
+export const PHOTO_WORKING_MAX_BYTES = 400 * KB;
+export const PHOTO_WORKING_EDGE = 1200;
+export const PHOTO_OUT = { width: 240, height: 300 } as const;
+export const DOC_EDGE = 1600;
 export const DOC_MIME = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
 const FIELD_BY_ID = new Map(FIELDS.map((f) => [f.id, f]));
@@ -231,10 +241,9 @@ function last4(v: string): string {
 export function maskAadhaar(v: string): string {
   return v ? `XXXX XXXX ${last4(v)}` : '';
 }
-/** "XXXXXXX4821" (same length as the real number) */
+/** "XXXX XXXX 4821" (the length of the real number is hidden too) */
 export function maskAccount(v: string): string {
-  const digits = v.replace(/\D/g, '');
-  return digits ? 'X'.repeat(Math.max(0, digits.length - 4)) + last4(digits) : '';
+  return v.replace(/\D/g, '') ? `XXXX XXXX ${last4(v)}` : '';
 }
 /** "XXXXX X0001" */
 export function maskMobile(v: string): string {

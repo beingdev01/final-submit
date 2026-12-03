@@ -34,11 +34,16 @@ model Sandbox {
   otpHash         String?
   otpExpiresAt    DateTime?
   otpAttempts     Int       @default(0)
+  /// Wrong café pairing codes typed by this application's devices. 5 wrong
+  /// codes lock pairing for 2 minutes, which outlives every code that exists.
+  pairWrongTries  Int       @default(0)
+  pairLockedUntil DateTime?
 
   application Application?
   devices     Device[]
   sessions    Session[]
   audit       AuditLog[]
+  handoffs    Handoff[]
 
   @@index([expiresAt])
 }
@@ -89,6 +94,7 @@ model Application {
   documents  Document[]
   submission Submission?
   attempts   SubmitAttempt[]
+  photoDraft PhotoDraft?
 }
 
 /// Every field carries its own version from day one, so M2 sync and conflict
@@ -173,4 +179,63 @@ model AuditLog {
   sandbox Sandbox @relation(fields: [sandboxId], references: [id], onDelete: Cascade)
 
   @@index([sandboxId, at])
+}
+
+/// A café handoff: a cyber café PC asks for a print-only, masked, 15-minute
+/// view of one application, and the student approves it on their phone.
+/// Created by the café (no login), bound to a sandbox only when approved.
+model Handoff {
+  id             String    @id
+  /// HMAC of the 6-digit pairing code shown on the café screen.
+  codeHash       String
+  /// HMAC of the café's bearer token (kept only in that tab's sessionStorage).
+  cafeTokenHash  String    @unique
+  /// Typed by the café; shown to the student on the approve screen.
+  cafeName       String
+  scope          String    @default("print")
+  /// "waiting" | "approved" | "ended" (endReason says why)
+  status         String    @default("waiting")
+  /// "printed" | "revoked" | "expired" | "declined" | "closed" | "reset" | "code_expired"
+  endReason      String?
+  createdAt      DateTime  @default(now())
+  /// The pairing code works until this (2 minutes), unless approved first.
+  codeExpiresAt  DateTime
+  sandboxId      String?
+  approvedAt     DateTime?
+  approvedBy     String?
+  /// Hard end of an approved session (approval + 15 minutes).
+  expiresAt      DateTime?
+  viewedAt       DateTime?
+  /// Print data can be fetched once; this marks that it was.
+  printFetchedAt DateTime?
+  printedAt      DateTime?
+  endedAt        DateTime?
+
+  sandbox Sandbox? @relation(fields: [sandboxId], references: [id], onDelete: Cascade)
+
+  /// Plus a hand-written partial unique index (one WAITING handoff per code):
+  /// see migration 20261203171819_m2_cafe_photo. Keep it when Prisma proposes a drop.
+  @@index([codeHash])
+  @@index([sandboxId])
+  @@index([createdAt])
+}
+
+/// The passport photo while it is being cropped: a working copy (1200 px long
+/// edge) plus the crop box in that copy's pixel coordinates, so any device
+/// restores the same box, zoom and size readout. The final <= 20 KB JPEG is
+/// the Document of kind "photo".
+model PhotoDraft {
+  applicationId     String   @id
+  mime              String
+  bytes             Bytes
+  size              Int
+  sha256            String
+  width             Int
+  height            Int
+  /// { x, y, w, h, zoom } in working-copy pixels, plus the last size readout.
+  crop              Json?
+  updatedAt         DateTime @default(now()) @updatedAt
+  updatedByDeviceId String?
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 }

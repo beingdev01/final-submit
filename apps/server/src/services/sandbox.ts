@@ -76,9 +76,15 @@ export async function createSandbox(db: Db, now: Date): Promise<{ sandboxId: str
   return { sandboxId, applicationNo };
 }
 
-/** Demo reset between takes: seed data back, submission and attempts gone,
- * deadline now + 2 h. Field versions keep counting up so stale devices notice. */
-export async function resetSandbox(db: Db, sandboxId: string, now: Date, actor: string): Promise<number> {
+/** Demo reset between takes: seed data back, submission, attempts, photo
+ * draft and café sessions gone, deadline now + 2 h. Field versions keep
+ * counting up so stale devices notice. Returns the café sessions it ended. */
+export async function resetSandbox(
+  db: Db,
+  sandboxId: string,
+  now: Date,
+  actor: string,
+): Promise<{ epoch: number; endedHandoffs: string[] }> {
   return db.$transaction(async (tx) => {
     const app = await tx.application.findUniqueOrThrow({ where: { sandboxId } });
     // Same lock as submit and saves: a reset can never interleave with a submit.
@@ -86,6 +92,15 @@ export async function resetSandbox(db: Db, sandboxId: string, now: Date, actor: 
     const current = await tx.fieldValue.findMany({ where: { applicationId: app.id } });
     await tx.submission.deleteMany({ where: { applicationId: app.id } });
     await tx.submitAttempt.deleteMany({ where: { applicationId: app.id } });
+    await tx.photoDraft.deleteMany({ where: { applicationId: app.id } });
+    const live = await tx.handoff.findMany({ where: { sandboxId, status: { in: ['waiting', 'approved'] } }, select: { id: true } });
+    const endedHandoffs = live.map((h) => h.id);
+    if (endedHandoffs.length > 0) {
+      await tx.handoff.updateMany({
+        where: { id: { in: endedHandoffs } },
+        data: { status: 'ended', endReason: 'reset', endedAt: now },
+      });
+    }
     await writeSeed(tx, app.id, new Map(current.map((f) => [f.field, f.version])));
     const updated = await tx.application.update({
       where: { id: app.id },
@@ -97,10 +112,12 @@ export async function resetSandbox(db: Db, sandboxId: string, now: Date, actor: 
         deadlineAt: new Date(now.getTime() + DEADLINE_MS),
         dropNextReply: false,
         loseNextRequest: false,
+        pairWrongTries: 0,
+        pairLockedUntil: null,
       },
     });
-    await audit(tx, sandboxId, actor, 'Sandbox reset to seed (demo)', { epoch: updated.epoch }, now);
-    return updated.epoch;
+    await audit(tx, sandboxId, actor, 'Sandbox reset to seed (demo)', { epoch: updated.epoch, cafeSessionsEnded: endedHandoffs.length }, now);
+    return { epoch: updated.epoch, endedHandoffs };
   });
 }
 

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { ApplicationDto, DocMeta, FieldEdit, Receipt, SaveFieldsResponse } from '../../../../shared/api.ts';
 import {
   DOCS,
+  DOC_MAX_BYTES,
   DOC_MIME,
   FIELDS,
   fieldDef,
@@ -73,7 +74,7 @@ export async function loadSnapshot(db: DbOrTx, applicationId: string): Promise<F
   return snap;
 }
 
-async function assertEditable(db: DbOrTx, applicationId: string): Promise<void> {
+export async function assertEditable(db: DbOrTx, applicationId: string): Promise<void> {
   const app = await db.application.findUniqueOrThrow({ where: { id: applicationId }, include: { submission: true } });
   if (app.status === 'submitted') {
     const when = app.submission ? istTime(app.submission.submittedAt).time : 'earlier';
@@ -149,6 +150,9 @@ export async function saveDocument(
 ): Promise<DocMeta> {
   const mime = sniffImage(bytes);
   if (!mime) throw new ServiceError(415, 'not_an_image', 'Upload a JPEG, PNG or WebP image.');
+  if (bytes.byteLength > DOC_MAX_BYTES[kind]) {
+    throw new ServiceError(413, 'too_large', `This document can be at most ${DOC_MAX_BYTES[kind] / 1024} KB.`);
+  }
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   return db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Application" WHERE id = ${ctx.applicationId} FOR UPDATE`;

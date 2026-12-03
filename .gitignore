@@ -1,5 +1,5 @@
 # Private working docs and VM-only rules: never public
-.muse/
+.muse
 CLAUDE.local.md
 .claude/settings.local.json
 
@@ -17,3 +17,6 @@ dist/
 # Playwright output
 test-results/
 playwright-report/
+
+# Git worktrees used for isolated milestone work
+.worktrees/
