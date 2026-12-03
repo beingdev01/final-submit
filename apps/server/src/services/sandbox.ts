@@ -1,0 +1,205 @@
+import { randomUUID } from 'node:crypto';
+import type { DeviceLabel } from '../../../../shared/api.ts';
+import { maskMobile } from '../../../../shared/form.ts';
+import { audit } from './audit.ts';
+import type { Db, Tx } from './db-types.ts';
+import { hmac, newApplicationNo, newOtp, newToken, safeEqualHex } from './ids.ts';
+import {
+  DEADLINE_MS,
+  MAX_ACTIVE_SANDBOXES,
+  SANDBOX_TTL_MS,
+  SEED_DOCS,
+  SEED_FIELDS,
+} from './seed.ts';
+
+export class ServiceError extends Error {
+  readonly status: number;
+  readonly code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export const OTP_TTL_MS = 5 * 60 * 1000;
+export const OTP_MAX_ATTEMPTS = 5;
+export const SESSION_TTL_MS = SANDBOX_TTL_MS;
+
+export async function deleteExpiredSandboxes(db: Db, now: Date): Promise<number> {
+  const r = await db.sandbox.deleteMany({ where: { expiresAt: { lt: now } } });
+  return r.count;
+}
+
+async function writeSeed(tx: Tx, applicationId: string, versionBase: Map<string, number>): Promise<void> {
+  for (const [field, value] of Object.entries(SEED_FIELDS)) {
+    const version = (versionBase.get(field) ?? 0) + 1;
+    await tx.fieldValue.upsert({
+      where: { applicationId_field: { applicationId, field } },
+      create: { applicationId, field, value, version },
+      update: { value, version, updatedByDeviceId: null },
+    });
+  }
+  await tx.document.deleteMany({ where: { applicationId } });
+  for (const d of SEED_DOCS) {
+    await tx.document.create({
+      data: { applicationId, kind: d.kind, mime: d.mime, bytes: d.bytes, size: d.size, sha256: d.sha256 },
+    });
+  }
+}
+
+/** "Try it as Rohit": a private seeded copy of the application for one visitor. */
+export async function createSandbox(db: Db, now: Date): Promise<{ sandboxId: string; applicationNo: string }> {
+  await deleteExpiredSandboxes(db, now);
+  const active = await db.sandbox.count({ where: { expiresAt: { gte: now } } });
+  if (active >= MAX_ACTIVE_SANDBOXES) {
+    throw new ServiceError(503, 'demo_full', 'The demo is full right now. Please try again in a few minutes.');
+  }
+  const sandboxId = randomUUID();
+  const applicationNo = newApplicationNo();
+  await db.$transaction(async (tx) => {
+    await tx.sandbox.create({
+      data: {
+        id: sandboxId,
+        applicationNo,
+        expiresAt: new Date(now.getTime() + SANDBOX_TTL_MS),
+        deadlineAt: new Date(now.getTime() + DEADLINE_MS),
+      },
+    });
+    const applicationId = randomUUID();
+    await tx.application.create({ data: { id: applicationId, sandboxId } });
+    await writeSeed(tx, applicationId, new Map());
+    await audit(tx, sandboxId, 'server', 'Sandbox created from seed', { applicationNo }, now);
+  });
+  return { sandboxId, applicationNo };
+}
+
+/** Demo reset between takes: seed data back, submission and attempts gone,
+ * deadline now + 2 h. Field versions keep counting up so stale devices notice. */
+export async function resetSandbox(db: Db, sandboxId: string, now: Date, actor: string): Promise<number> {
+  return db.$transaction(async (tx) => {
+    const app = await tx.application.findUniqueOrThrow({ where: { sandboxId } });
+    const current = await tx.fieldValue.findMany({ where: { applicationId: app.id } });
+    await tx.submission.deleteMany({ where: { applicationId: app.id } });
+    await tx.submitAttempt.deleteMany({ where: { applicationId: app.id } });
+    await writeSeed(tx, app.id, new Map(current.map((f) => [f.field, f.version])));
+    const updated = await tx.application.update({
+      where: { id: app.id },
+      data: { status: 'draft', submittedAt: null, currentStep: 1, epoch: { increment: 1 } },
+    });
+    await tx.sandbox.update({
+      where: { id: sandboxId },
+      data: {
+        deadlineAt: new Date(now.getTime() + DEADLINE_MS),
+        dropNextReply: false,
+        loseNextRequest: false,
+      },
+    });
+    await audit(tx, sandboxId, actor, 'Sandbox reset to seed (demo)', { epoch: updated.epoch }, now);
+    return updated.epoch;
+  });
+}
+
+export async function issueOtp(
+  db: Db,
+  secret: string,
+  applicationNo: string,
+  now: Date,
+): Promise<{ otp: string; maskedMobile: string; expiresInSec: number }> {
+  const sb = await db.sandbox.findUnique({ where: { applicationNo } });
+  if (!sb || sb.expiresAt < now) {
+    throw new ServiceError(404, 'unknown_application', 'No application with that number. Check it, or start a new one.');
+  }
+  const otp = newOtp();
+  await db.sandbox.update({
+    where: { id: sb.id },
+    data: {
+      otpHash: hmac(secret, `${sb.id}:${otp}`),
+      otpExpiresAt: new Date(now.getTime() + OTP_TTL_MS),
+      otpAttempts: 0,
+    },
+  });
+  await audit(db, sb.id, 'server', 'Demo OTP issued (shown on screen, no SMS sent)', undefined, now);
+  return { otp, maskedMobile: maskMobile(SEED_FIELDS.mobile ?? ''), expiresInSec: OTP_TTL_MS / 1000 };
+}
+
+export interface NewSession {
+  token: string;
+  sandboxId: string;
+  deviceId: string;
+  deviceLabel: DeviceLabel;
+}
+
+export async function verifyOtp(
+  db: Db,
+  secret: string,
+  args: { applicationNo: string; otp: string; deviceLabel: DeviceLabel; userAgent: string; now: Date },
+): Promise<NewSession> {
+  const { now } = args;
+  const sb = await db.sandbox.findUnique({ where: { applicationNo: args.applicationNo } });
+  if (!sb || sb.expiresAt < now) {
+    throw new ServiceError(404, 'unknown_application', 'No application with that number.');
+  }
+  if (!sb.otpHash || !sb.otpExpiresAt || sb.otpExpiresAt < now) {
+    throw new ServiceError(400, 'otp_expired', 'That OTP has expired. Request a new one.');
+  }
+  if (!safeEqualHex(sb.otpHash, hmac(secret, `${sb.id}:${args.otp}`))) {
+    const attempts = sb.otpAttempts + 1;
+    const exhausted = attempts >= OTP_MAX_ATTEMPTS;
+    await db.sandbox.update({
+      where: { id: sb.id },
+      data: exhausted ? { otpHash: null, otpExpiresAt: null, otpAttempts: 0 } : { otpAttempts: attempts },
+    });
+    throw exhausted
+      ? new ServiceError(429, 'otp_locked', 'Too many wrong tries. Request a new OTP.')
+      : new ServiceError(400, 'otp_wrong', `Wrong OTP. ${OTP_MAX_ATTEMPTS - attempts} tries left.`);
+  }
+  const deviceId = randomUUID();
+  const token = newToken();
+  await db.$transaction(async (tx) => {
+    await tx.sandbox.update({ where: { id: sb.id }, data: { otpHash: null, otpExpiresAt: null, otpAttempts: 0 } });
+    await tx.device.create({
+      data: { id: deviceId, sandboxId: sb.id, label: args.deviceLabel, userAgent: args.userAgent.slice(0, 300) },
+    });
+    await tx.session.create({
+      data: {
+        id: hmac(secret, token),
+        sandboxId: sb.id,
+        deviceId,
+        expiresAt: new Date(Math.min(now.getTime() + SESSION_TTL_MS, sb.expiresAt.getTime())),
+      },
+    });
+    await audit(tx, sb.id, args.deviceLabel, 'Logged in with demo OTP', undefined, now);
+  });
+  return { token, sandboxId: sb.id, deviceId, deviceLabel: args.deviceLabel };
+}
+
+export interface SessionCtx {
+  sessionId: string;
+  sandboxId: string;
+  applicationId: string;
+  applicationNo: string;
+  deviceId: string;
+  deviceLabel: DeviceLabel;
+}
+
+export async function lookupSession(db: Db, secret: string, token: string, now: Date): Promise<SessionCtx | null> {
+  if (!token || token.length > 100) return null;
+  const s = await db.session.findUnique({
+    where: { id: hmac(secret, token) },
+    include: { device: true, sandbox: { include: { application: true } } },
+  });
+  if (!s || s.expiresAt < now || s.sandbox.expiresAt < now || !s.sandbox.application) return null;
+  return {
+    sessionId: s.id,
+    sandboxId: s.sandboxId,
+    applicationId: s.sandbox.application.id,
+    applicationNo: s.sandbox.applicationNo,
+    deviceId: s.deviceId,
+    deviceLabel: s.device.label as DeviceLabel,
+  };
+}
+
+export async function deleteSession(db: Db, sessionId: string): Promise<void> {
+  await db.session.deleteMany({ where: { id: sessionId } });
+}

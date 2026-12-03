@@ -1,6 +1,4 @@
 // Final Submit database schema.
-// M0 holds only ServerBoot (one row per server start) to prove migrations and
-// writes work. The application/submission/handoff schema lands in M1.
 
 generator client {
   provider = "prisma-client-js"
@@ -11,8 +9,168 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+/// One row per server start: restart history for judging week.
 model ServerBoot {
   id        Int      @id @default(autoincrement())
   sha       String
   startedAt DateTime @default(now())
+}
+
+/// A private, seeded copy of Rohit's application per visitor ("Try it as Rohit").
+/// Judges never share state: the first judge to submit locks only their own copy.
+model Sandbox {
+  id              String    @id
+  /// User-facing application number, e.g. FS-7K2M-9QXD (40 random bits).
+  applicationNo   String    @unique
+  createdAt       DateTime  @default(now())
+  /// The whole sandbox is deleted after this (48 h).
+  expiresAt       DateTime
+  /// The scholarship deadline inside this demo (now + 2 h at creation/reset).
+  deadlineAt      DateTime
+  /// Demo drop switches, armed per sandbox and consumed by the next Final Submit.
+  dropNextReply   Boolean   @default(false)
+  loseNextRequest Boolean   @default(false)
+  /// Demo OTP (shown on screen, never sent). HMAC-hashed, short-lived.
+  otpHash         String?
+  otpExpiresAt    DateTime?
+  otpAttempts     Int       @default(0)
+
+  application Application?
+  devices     Device[]
+  sessions    Session[]
+  audit       AuditLog[]
+
+  @@index([expiresAt])
+}
+
+model Device {
+  id         String   @id
+  sandboxId  String
+  /// "Phone", "Laptop", "Tablet" or "Desktop": shown in receipts and logs.
+  label      String
+  userAgent  String
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  sandbox  Sandbox   @relation(fields: [sandboxId], references: [id], onDelete: Cascade)
+  sessions Session[]
+
+  @@index([sandboxId])
+}
+
+/// Login session. The cookie holds a random token; only its HMAC is stored.
+model Session {
+  id        String   @id
+  sandboxId String
+  deviceId  String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  sandbox Sandbox @relation(fields: [sandboxId], references: [id], onDelete: Cascade)
+  device  Device  @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([sandboxId])
+}
+
+model Application {
+  id          String    @id
+  sandboxId   String    @unique
+  /// "draft" or "submitted". Submitted means locked: no more edits.
+  status      String    @default("draft")
+  currentStep Int       @default(1)
+  submittedAt DateTime?
+  /// Bumped on every demo reset, so devices drop submit attempts from an older take.
+  epoch       Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  sandbox    Sandbox         @relation(fields: [sandboxId], references: [id], onDelete: Cascade)
+  fields     FieldValue[]
+  documents  Document[]
+  submission Submission?
+  attempts   SubmitAttempt[]
+}
+
+/// Every field carries its own version from day one, so M2 sync and conflict
+/// detection need no migration.
+model FieldValue {
+  applicationId     String
+  field             String
+  value             String
+  version           Int      @default(1)
+  updatedAt         DateTime @default(now()) @updatedAt
+  updatedByDeviceId String?
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@id([applicationId, field])
+}
+
+/// Uploaded images (and the seeded sample certificates).
+model Document {
+  applicationId String
+  kind          String
+  mime          String
+  bytes         Bytes
+  size          Int
+  sha256        String
+  createdAt     DateTime @default(now())
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@id([applicationId, kind])
+}
+
+/// The one accepted Final Submit. Exactly once is enforced by the database:
+/// one row per application, one row per intent.
+model Submission {
+  id            String   @id
+  applicationId String   @unique
+  intentId      String   @unique @db.Uuid
+  /// SHA-256 of the canonical form snapshot the student confirmed.
+  hash          String
+  /// From a DB sequence; shown as SCH-26-004821.
+  receiptSeq    Int      @unique @default(autoincrement())
+  submittedAt   DateTime @default(now())
+  deviceId      String
+  deviceLabel   String
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+}
+
+/// Every Final Submit request that reached the server, keyed by its
+/// Idempotency-Key. The same key always gets the same answer, and "what
+/// happened to my attempt?" is answerable even when the reply was lost.
+model SubmitAttempt {
+  intentId      String   @id @db.Uuid
+  applicationId String
+  hash          String
+  /// "accepted" | "duplicate" (application already submitted by another attempt) | "rejected"
+  outcome       String
+  reason        String?
+  step          Int?
+  field         String?
+  receivedAt    DateTime @default(now())
+  deviceId      String
+  deviceLabel   String
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId])
+}
+
+/// Append-only. The app has no update or delete route for it; rows go only
+/// when the whole sandbox expires.
+model AuditLog {
+  id        BigInt   @id @default(autoincrement())
+  sandboxId String
+  at        DateTime @default(now())
+  /// "Phone", "Laptop", "server", "simulation" …
+  actor     String
+  action    String
+  detail    Json?
+
+  sandbox Sandbox @relation(fields: [sandboxId], references: [id], onDelete: Cascade)
+
+  @@index([sandboxId, at])
 }

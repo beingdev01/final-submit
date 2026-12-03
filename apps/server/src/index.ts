@@ -4,7 +4,9 @@ import { createApp } from './app.ts';
 import { readBuildInfo } from './build-info.ts';
 import { ConfigError, loadConfig } from './config.ts';
 import { checkDb, prisma } from './db.ts';
-import { formatIst } from './time.ts';
+import { createApiRouter, type Notify } from './routes/api.ts';
+import { attachSocket } from './socket.ts';
+import { formatIst } from '../../../shared/time.ts';
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..');
 
@@ -28,15 +30,27 @@ function main(): void {
 
   const build = readBuildInfo(process.env, path.join(repoRoot, 'dist/build-info.json'));
   const bootedAt = new Date();
+  // Socket.IO attaches after the app's request handler, and the API needs its
+  // notifier, so the notifier is bound late.
+  let notify: Notify = () => {};
+  const api = createApiRouter({
+    db: prisma,
+    sessionSecret: config.sessionSecret,
+    secureCookies: config.publicOrigin.startsWith('https://'),
+    demoMode: config.demoMode,
+    notify: (...args) => notify(...args),
+  });
   const app = createApp({
     sha: build.sha,
     bootedAt,
     checkDb,
     webDir: path.join(repoRoot, 'dist/web'),
+    api,
   });
 
-  // Plain http.Server so Socket.IO can attach to it later.
   const server = createServer(app);
+  const socket = attachSocket(server, prisma, config.sessionSecret);
+  notify = socket.notify;
   server.on('error', (err: NodeJS.ErrnoException) => {
     console.error(
       err.code === 'EADDRINUSE'
@@ -65,8 +79,10 @@ function main(): void {
     closing = true;
     console.log(`[shutdown] ${signal}, closing`);
     setTimeout(() => process.exit(1), 5000).unref();
-    server.close(() => {
-      prisma.$disconnect().finally(() => process.exit(0));
+    void socket.close().finally(() => {
+      server.close(() => {
+        prisma.$disconnect().finally(() => process.exit(0));
+      });
     });
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));

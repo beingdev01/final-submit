@@ -1,0 +1,252 @@
+// The scholarship form, defined once for browser and server.
+//
+// shared/ may hold runtime code only if it is pure: no Node, DOM or React APIs.
+// This file must be shared because the Final Submit fingerprint is a SHA-256
+// of the form in a FIXED field order. Two copies of that order could drift and
+// every honest submit would be "rejected: data mismatch".
+
+export type StepNo = 1 | 2 | 3 | 4 | 5 | 6;
+
+export const STEPS: readonly { n: StepNo; title: string }[] = [
+  { n: 1, title: 'Personal' },
+  { n: 2, title: 'Academic' },
+  { n: 3, title: 'Income & Category' },
+  { n: 4, title: 'Bank' },
+  { n: 5, title: 'Documents' },
+  { n: 6, title: 'Review & Final Submit' },
+];
+
+export type FieldKind =
+  | 'text'
+  | 'textarea'
+  | 'date'
+  | 'select'
+  | 'aadhaar'
+  | 'mobile'
+  | 'pincode'
+  | 'percent'
+  | 'money'
+  | 'account'
+  | 'ifsc';
+
+export interface FieldDef {
+  id: string;
+  step: StepNo;
+  label: string;
+  kind: FieldKind;
+  required: boolean;
+  readOnly?: boolean;
+  options?: readonly string[];
+  maxLength?: number;
+  /** Shown under the field. Seeded-empty fields say what Rohit would type. */
+  hint?: string;
+  /** Rohit's demo value for a field the visitor fills in ("Use" button). */
+  demoValue?: string;
+}
+
+/** Fingerprint order. Append only; never reorder (it would change every hash). */
+export const FIELDS: readonly FieldDef[] = [
+  { id: 'fullName', step: 1, label: 'Full name (as on Aadhaar)', kind: 'text', required: true, maxLength: 80 },
+  { id: 'fatherName', step: 1, label: "Father's name", kind: 'text', required: true, maxLength: 80 },
+  { id: 'dob', step: 1, label: 'Date of birth', kind: 'date', required: true },
+  { id: 'gender', step: 1, label: 'Gender', kind: 'select', required: true, options: ['Male', 'Female', 'Other'] },
+  {
+    id: 'aadhaar', step: 1, label: 'Aadhaar number (demo)', kind: 'aadhaar', required: true,
+    hint: 'Demo data: this number starts with 1, so it can never be a real Aadhaar. Shown in full only on this step.',
+  },
+  { id: 'mobile', step: 1, label: 'Mobile', kind: 'mobile', required: true, readOnly: true, hint: 'Demo number. No SMS is ever sent.' },
+  { id: 'address', step: 1, label: 'Address', kind: 'textarea', required: true, maxLength: 200 },
+  { id: 'district', step: 1, label: 'District', kind: 'text', required: true, maxLength: 40 },
+  { id: 'pincode', step: 1, label: 'PIN code', kind: 'pincode', required: true },
+
+  { id: 'institution', step: 2, label: 'Institution', kind: 'text', required: true, maxLength: 120 },
+  { id: 'course', step: 2, label: 'Course', kind: 'text', required: true, maxLength: 80 },
+  { id: 'yearOfStudy', step: 2, label: 'Year of study', kind: 'select', required: true, options: ['1', '2', '3', '4'] },
+  { id: 'rollNo', step: 2, label: 'Roll number', kind: 'text', required: true, maxLength: 40 },
+  {
+    id: 'lastExamPercent', step: 2, label: 'Marks in last exam (%)', kind: 'percent', required: true,
+    hint: "Rohit's value: 78.4", demoValue: '78.4',
+  },
+
+  { id: 'category', step: 3, label: 'Category', kind: 'select', required: true, options: ['General', 'OBC', 'SC', 'ST', 'EWS'] },
+  {
+    id: 'annualIncome', step: 3, label: 'Annual family income (₹)', kind: 'money', required: true,
+    hint: "Rohit's value: 180000. The scheme limit is ₹2,50,000; enter more to see the server reject it.",
+    demoValue: '180000',
+  },
+  { id: 'incomeCertNo', step: 3, label: 'Income certificate number', kind: 'text', required: true, maxLength: 40 },
+  { id: 'casteCertNo', step: 3, label: 'Caste certificate number', kind: 'text', required: true, maxLength: 40 },
+
+  { id: 'accountHolder', step: 4, label: 'Account holder name', kind: 'text', required: true, maxLength: 80 },
+  { id: 'bankName', step: 4, label: 'Bank', kind: 'text', required: true, maxLength: 80 },
+  {
+    id: 'accountNo', step: 4, label: 'Account number', kind: 'account', required: true,
+    hint: 'Shown in full only on this step.',
+  },
+  {
+    id: 'ifsc', step: 4, label: 'IFSC', kind: 'ifsc', required: true,
+    hint: "Rohit's value: DEMO0004821", demoValue: 'DEMO0004821',
+  },
+];
+
+export type DocKind = 'photo' | 'incomeCert' | 'casteCert';
+
+export const DOCS: readonly { kind: DocKind; label: string; hint: string }[] = [
+  { kind: 'photo', label: 'Passport photo', hint: 'JPEG, PNG or WebP, up to 2 MB.' },
+  { kind: 'incomeCert', label: 'Income certificate', hint: 'Sample document pre-attached.' },
+  { kind: 'casteCert', label: 'Caste certificate', hint: 'Sample document pre-attached.' },
+];
+
+export const DOC_STEP: StepNo = 5;
+export const MAX_DOC_BYTES = 2 * 1024 * 1024;
+export const DOC_MIME = ['image/jpeg', 'image/png', 'image/webp'] as const;
+
+const FIELD_BY_ID = new Map(FIELDS.map((f) => [f.id, f]));
+export function fieldDef(id: string): FieldDef | undefined {
+  return FIELD_BY_ID.get(id);
+}
+export function isFieldId(id: string): boolean {
+  return FIELD_BY_ID.has(id);
+}
+
+/** The snapshot a student confirms: every field value plus each document's SHA-256. */
+export interface FormSnapshot {
+  fields: Record<string, string>;
+  docs: Record<DocKind, string>;
+}
+
+/**
+ * Canonical text of a snapshot, hashed with SHA-256 on both sides.
+ * Fixed order, JSON-escaped values, versioned prefix.
+ */
+export function canonicalSnapshot(s: FormSnapshot): string {
+  const lines = ['final-submit/v1'];
+  for (const f of FIELDS) lines.push(`${f.id}=${JSON.stringify(s.fields[f.id] ?? '')}`);
+  for (const d of DOCS) lines.push(`doc.${d.kind}=${JSON.stringify(s.docs[d.kind] ?? '')}`);
+  return lines.join('\n');
+}
+
+/** Field labels whose values differ between two snapshots (for "rejected: data mismatch"). */
+export function snapshotDiff(a: FormSnapshot, b: FormSnapshot): { id: string; label: string; step: StepNo }[] {
+  const out: { id: string; label: string; step: StepNo }[] = [];
+  for (const f of FIELDS) {
+    if ((a.fields[f.id] ?? '') !== (b.fields[f.id] ?? '')) out.push({ id: f.id, label: f.label, step: f.step });
+  }
+  for (const d of DOCS) {
+    if ((a.docs[d.kind] ?? '') !== (b.docs[d.kind] ?? '')) out.push({ id: `doc.${d.kind}`, label: d.label, step: DOC_STEP });
+  }
+  return out;
+}
+
+/** Light normalisation applied on both sides before saving. */
+export function normalizeValue(def: FieldDef, raw: string): string {
+  const v = raw.replace(/\r\n/g, '\n');
+  switch (def.kind) {
+    case 'aadhaar':
+    case 'account':
+    case 'pincode':
+    case 'mobile':
+    case 'money':
+      return v.replace(/[\s,]/g, '');
+    case 'ifsc':
+      return v.replace(/\s/g, '').toUpperCase();
+    case 'percent':
+      return v.trim();
+    default:
+      return v;
+  }
+}
+
+/** Format and required checks. Eligibility rules (income limit, deadline) are server-only. */
+export function validateField(def: FieldDef, value: string): string | null {
+  const v = value.trim();
+  if (v === '') return def.required ? 'Required.' : null;
+  if (def.maxLength !== undefined && v.length > def.maxLength) return `At most ${def.maxLength} characters.`;
+  switch (def.kind) {
+    case 'aadhaar':
+      if (!/^\d{12}$/.test(v)) return 'Enter 12 digits.';
+      if (!v.startsWith('1')) return 'Demo rule: use a number starting with 1, so it can never be a real Aadhaar.';
+      return null;
+    case 'mobile':
+      return /^\d{10}$/.test(v) ? null : 'Enter 10 digits.';
+    case 'pincode':
+      return /^[1-9]\d{5}$/.test(v) ? null : 'Enter a 6-digit PIN code.';
+    case 'percent': {
+      if (!/^\d{1,3}(\.\d{1,2})?$/.test(v)) return 'Enter a number like 78.4.';
+      const n = Number(v);
+      return n >= 0 && n <= 100 ? null : 'Must be between 0 and 100.';
+    }
+    case 'money':
+      return /^\d{1,9}$/.test(v) ? null : 'Enter the amount in rupees, digits only.';
+    case 'account':
+      return /^\d{9,18}$/.test(v) ? null : 'Enter 9 to 18 digits.';
+    case 'ifsc':
+      return /^[A-Z]{4}0[A-Z0-9]{6}$/.test(v) ? null : 'IFSC is 11 characters, like DEMO0004821.';
+    case 'date':
+      return /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? null : 'Enter a valid date.';
+    case 'select':
+      return def.options?.includes(v) ? null : 'Choose an option.';
+    default:
+      return null;
+  }
+}
+
+export interface Problem {
+  field: string;
+  label: string;
+  step: StepNo;
+  message: string;
+}
+
+export function validateSnapshot(s: FormSnapshot): Problem[] {
+  const out: Problem[] = [];
+  for (const f of FIELDS) {
+    const msg = validateField(f, s.fields[f.id] ?? '');
+    if (msg) out.push({ field: f.id, label: f.label, step: f.step, message: msg });
+  }
+  for (const d of DOCS) {
+    if (!s.docs[d.kind]) out.push({ field: `doc.${d.kind}`, label: d.label, step: DOC_STEP, message: 'Attach this document.' });
+  }
+  return out;
+}
+
+// --- Masking: last 4 only. Used on Review, receipts, the server record and logs.
+
+function last4(v: string): string {
+  const digits = v.replace(/\D/g, '');
+  return digits.slice(-4).padStart(4, 'X');
+}
+/** "XXXX XXXX 7316" */
+export function maskAadhaar(v: string): string {
+  return v ? `XXXX XXXX ${last4(v)}` : '';
+}
+/** "XXXXXXX4821" (same length as the real number) */
+export function maskAccount(v: string): string {
+  const digits = v.replace(/\D/g, '');
+  return digits ? 'X'.repeat(Math.max(0, digits.length - 4)) + last4(digits) : '';
+}
+/** "XXXXX X0001" */
+export function maskMobile(v: string): string {
+  return v ? `XXXXX X${last4(v)}` : '';
+}
+
+/** How a field is displayed anywhere except its own editing step. */
+export function displayValue(def: FieldDef, value: string): string {
+  switch (def.kind) {
+    case 'aadhaar':
+      return maskAadhaar(value);
+    case 'account':
+      return maskAccount(value);
+    case 'mobile':
+      return maskMobile(value);
+    case 'money':
+      return value ? `₹${Number(value).toLocaleString('en-IN')}` : '';
+    default:
+      return value;
+  }
+}
+
+/** "SCH-26-004821" */
+export function formatReceiptNo(seq: number): string {
+  return `SCH-26-${String(seq).padStart(6, '0')}`;
+}

@@ -1,10 +1,10 @@
 import express from 'express';
-import type { ErrorRequestHandler, Express } from 'express';
+import type { ErrorRequestHandler, Express, Router } from 'express';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { HealthResponse } from '../../../shared/types.ts';
 import { securityHeaders } from './security.ts';
-import { formatIst } from './time.ts';
+import { formatIst } from '../../../shared/time.ts';
 
 export interface AppDeps {
   sha: string;
@@ -15,6 +15,8 @@ export interface AppDeps {
   webDir: string;
   /** Injectable clock for tests. */
   now?: () => Date;
+  /** The JSON API, mounted at /api. */
+  api?: Router;
 }
 
 const NO_STORE = 'no-store';
@@ -44,7 +46,8 @@ export function createApp(deps: AppDeps): Express {
     res.status(body.ok ? 200 : 503).set('Cache-Control', NO_STORE).json(body);
   });
 
-  // API routes land here from M1. Unknown /api paths are JSON 404s, never the SPA.
+  if (deps.api) app.use('/api', deps.api);
+  // Unknown /api paths are JSON 404s, never the SPA.
   app.use('/api', (_req, res) => {
     res.status(404).set('Cache-Control', NO_STORE).json({ error: 'not_found' });
   });
