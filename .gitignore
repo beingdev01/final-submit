@@ -1,0 +1,15 @@
+# Private working docs and VM-only rules: never public
+.muse/
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Secrets: only .env.example is tracked
+.env
+.env.*
+!.env.example
+
+# Build output and dependencies
+node_modules/
+dist/
+*.log
+*.tsbuildinfo

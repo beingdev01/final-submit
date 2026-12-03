@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Bash(sudo *)",
+      "Bash(systemctl *)",
+      "Bash(pm2 delete *)",
+      "Bash(pm2 kill)"
+    ]
+  }
+}
