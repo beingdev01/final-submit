@@ -1,0 +1,7 @@
+# final-submit (SNH'26 WD-01). Append to /etc/caddy/Caddyfile, then:
+#   caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+#   sudo systemctl restart caddy   (NOT reload: admin off makes reload fail)
+http://final-submit.codescriet.dev {
+	header Strict-Transport-Security "max-age=15552000"
+	reverse_proxy 127.0.0.1:5090
+}

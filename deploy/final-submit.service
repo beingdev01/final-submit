@@ -1,0 +1,31 @@
+# Final Submit (SNH'26 WD-01) app server.
+# Install (root, run by Muse/Lakshya; Claude may not run sudo/systemctl):
+#   tmux kill-session -t fs-server     # the M0 tmux copy holds :5090; stop it first
+#   sudo cp deploy/final-submit.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now final-submit
+#   curl -fsS localhost:5090/healthz
+# Node 24 runs the server's TypeScript directly (type stripping); there is no
+# compiled server output. Env comes from .env (NODE_ENV, PORT, DATABASE_URL...).
+
+[Unit]
+Description=Final Submit (SNH'26 WD-01) on 127.0.0.1:5090
+After=network-online.target docker.service
+Wants=network-online.target
+# Keep retrying forever during judging week instead of giving up after 5 fast crashes.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/final-submit
+EnvironmentFile=/home/ubuntu/final-submit/.env
+ExecStart=/home/ubuntu/.nvm/versions/node/v24.21.0/bin/node apps/server/src/index.ts
+Restart=always
+RestartSec=2
+# The server closes HTTP + Prisma on SIGTERM; it force-exits after 5 s.
+KillSignal=SIGTERM
+TimeoutStopSec=10
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
