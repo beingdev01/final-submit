@@ -1,6 +1,6 @@
 // M2: café handoff, offline + crash restore, photo crop. Runs against the QA
 // server (:5091). Screenshots and measurements go to .muse/qa/round02/.
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 
 const QA = '.muse/qa/round02';
@@ -351,5 +351,59 @@ test.describe('offline', () => {
     const app = (await (await page.request.get('/api/application')).json()) as { fields: Record<string, { value: string }> };
     expect(app.fields.district!.value).toBe('Sitapur (offline edit)');
     await shot(page, '15-back-online');
+  });
+});
+
+test.describe('service worker updates', () => {
+  // Publishes a "new version" by editing the QA build's sw.js on disk (this
+  // spec runs on the same machine as the QA server), then puts it back.
+  const SW = 'dist/web/sw.js';
+
+  test('a new version waits: no reload prompt while a Final Submit is in flight, then "Reload" switches', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop-1440', 'one width is enough: this is about timing, not layout');
+    const original = readFileSync(SW, 'utf8');
+    try {
+      await startAsRohit(page, deviceOf(info));
+      await page.evaluate(() => navigator.serviceWorker.ready);
+      await page.reload();
+      await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+      for (const [step, label] of [[2, 'lastExamPercent'], [3, 'annualIncome'], [4, 'ifsc']] as const) {
+        await page.goto(`/apply/${step}`);
+        await page.locator(`#f-${label}`).locator('..').getByRole('button', { name: 'Use it' }).click();
+      }
+      await page.goto('/apply/5');
+      await page.getByRole('button', { name: 'Use a sample photo' }).click();
+      await expect(page.getByAltText('Passport photo preview')).toBeVisible();
+      await page.goto('/apply/6');
+      await expect(page.getByTestId('final-submit')).toBeEnabled();
+
+      // Hold the submit for 4 s; meanwhile a new version is deployed and found.
+      await page.route('**/api/application/submit', async (route) => {
+        await new Promise((r) => setTimeout(r, 4000));
+        await route.continue();
+      });
+      writeFileSync(SW, `${original}\n// e2e: a newer build\n`);
+      await page.getByTestId('final-submit').click();
+      await expect(page.getByText('Submitting…')).toBeVisible();
+      await page.evaluate(async () => {
+        const reg = await navigator.serviceWorker.getRegistration();
+        await reg?.update();
+      });
+      await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.waiting !== null)).toBe(true);
+      await expect(page.getByText('A new version of Final Submit is ready.')).toHaveCount(0);
+      await shot(page, '16-update-held-during-submit');
+
+      // The receipt arrives; only now may the prompt appear.
+      await expect(page.getByText(/SCH-26-\d{6}/).first()).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText('A new version of Final Submit is ready.')).toBeVisible();
+      await shot(page, '17-update-prompt-after-receipt');
+      await page.unrouteAll();
+      await page.getByRole('button', { name: 'Reload' }).click();
+      await page.waitForLoadState('load');
+      await expect(page.getByText('A new version of Final Submit is ready.')).toHaveCount(0);
+      await expect(page.getByText(/SCH-26-\d{6}/).first()).toBeVisible();
+    } finally {
+      writeFileSync(SW, original);
+    }
   });
 });
