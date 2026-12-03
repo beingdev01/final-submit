@@ -1,0 +1,18 @@
+// Final Submit database schema.
+// M0 holds only ServerBoot (one row per server start) to prove migrations and
+// writes work. The application/submission/handoff schema lands in M1.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model ServerBoot {
+  id        Int      @id @default(autoincrement())
+  sha       String
+  startedAt DateTime @default(now())
+}
