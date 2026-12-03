@@ -1,0 +1,30 @@
+/* Design tokens: the ONLY place colours, type, spacing and radii are defined.
+   PROVISIONAL (M0): neutral placeholders until a visual direction is picked
+   in M3. Components use var(--…) only, never raw values. */
+:root {
+  --color-bg: #f7f7f5;
+  --color-surface: #ffffff;
+  --color-text: #1a1a1a;
+  --color-text-muted: #5c5c5c;
+  --color-border: #e2e2de;
+  --color-ok: #166534;
+  --color-ok-bg: #ecfdf3;
+  --color-error: #b42318;
+  --color-error-bg: #fef3f2;
+
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-xl: 1.75rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius-md: 8px;
+  --measure: 40rem;
+}

@@ -1,0 +1,78 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+.page {
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-4);
+}
+
+.page h1 {
+  font-size: var(--text-xl);
+  margin: 0 0 var(--space-2);
+}
+
+.lede {
+  color: var(--color-text-muted);
+  margin: 0 0 var(--space-6);
+}
+
+.status {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+}
+
+.status dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+.status dt {
+  color: var(--color-text-muted);
+}
+
+.status dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+  font-weight: 600;
+}
+
+.badge--ok {
+  color: var(--color-ok);
+  background: var(--color-ok-bg);
+}
+
+.badge--error {
+  color: var(--color-error);
+  background: var(--color-error-bg);
+}
+
+.footnote {
+  margin-top: var(--space-6);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
