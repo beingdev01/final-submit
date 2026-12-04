@@ -1,7 +1,8 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
-const QA = '.muse/qa/round01';
+// QA_DIR (e.g. a later round's regression run) keeps this round's screenshots as they were.
+const QA = process.env.QA_DIR ? `${process.env.QA_DIR}/m1` : '.muse/qa/round01';
 mkdirSync(QA, { recursive: true });
 
 /** Record which sandbox each scenario used, so DB rows can be counted afterwards. */

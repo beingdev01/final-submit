@@ -3,7 +3,8 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 
-const QA = '.muse/qa/round02';
+// QA_DIR (e.g. a later round's regression run) keeps this round's screenshots as they were.
+const QA = process.env.QA_DIR ? `${process.env.QA_DIR}/m2` : '.muse/qa/round02';
 mkdirSync(QA, { recursive: true });
 
 const width = (p: Page) => p.viewportSize()!.width;
