@@ -1,0 +1,77 @@
+[
+  {
+    "url": "POST /api/cafe/handoffs",
+    "status": 201,
+    "body": "{\"token\":\"nNLBGrfxxipJInqujRElVDuLH_wN9UdNwLD1o_Ru6l4\",\"code\":\"350150\",\"cafeName\":\"Shree Cyber Point (demo)\",\"codeSecondsLeft\":120}"
+  },
+  {
+    "url": "GET /api/cafe/session",
+    "status": 200,
+    "body": "{\"status\":\"waiting\",\"cafeName\":\"Shree Cyber Point (demo)\",\"codeSecondsLeft\":120}"
+  },
+  {
+    "url": "GET /api/cafe/session",
+    "status": 200,
+    "body": "{\"status\":\"waiting\",\"cafeName\":\"Shree Cyber Point (demo)\",\"codeSecondsLeft\":117}"
+  },
+  {
+    "url": "GET /api/cafe/session",
+    "status": 200,
+    "body": "{\"status\":\"waiting\",\"cafeName\":\"Shree Cyber Point (demo)\",\"codeSecondsLeft\":114}"
+  },
+  {
+    "url": "GET /api/cafe/session",
+    "status": 200,
+    "body": "{\"status\":\"waiting\",\"cafeName\":\"Shree Cyber Point (demo)\",\"codeSecondsLeft\":111}"
+  },
+  {
+    "url": "GET /api/cafe/session",
+    "status": 200,
+    "body": "{\"status\":\"waiting\",\"cafeName\":\"Shree Cyber Point (demo)\",\"codeSecondsLeft\":108}"
+  },
+  {
+    "url": "GET /api/cafe/view",
+    "status": 200,
+    "body": "{\"session\":{\"status\":\"approved\",\"cafeName\":\"Shree Cyber Point (demo)\",\"approvedBy\":\"Phone\",\"expiresAt\":{\"iso\":\"2026-12-04T18:52:15.477Z\",\"full\":\"05 Dec 2026, 00:22:15 IST\",\"time\":\"00:22:15 IST\"},\"secondsLeft\":900,\"printUsed\":false},\"view\":{\"applicationNo\":\"FS-C9N4-ETEG\",\"scheme\":\"State Post-Matric Scholarship 2026–27 (demo)\",\"status\":\"submitted\",\"receiptNo\":\"SCH-26-004898\",\"submittedAt\":{\"iso\":\"2026-12-04T18:36:38.282Z\",\"full\":\"05 Dec 2026, 00:06:38 IST\",\"time\":\"00:06:38 IST\"},\"steps\":[{\"n\":1,\"title\":\"Personal\"},{\"n\":2,\"title\":\"Academic\"},{\"n\":3,\"title\":\"Income & Category\"},{\"n\":4,\"title\":\"Bank\"},{\"n\":5,\"title\":\"Documents\"},{\"n\":6,\"title\":\"Review & Final Submit\"}],\"fields\":[{\"label\":\"Full name (as on Aadhaar)\",\"value\":\"Rohit Verma\"},{\"label\":\"Father's name\",\"value\":\"Suresh Verma\"},{\"label\":\"Gender\",\"value\":\"Male\"},{\"label\":\"Aadhaar number (demo)\",\"value\":\"XXXX XXXX 7316\"},{\"label\":\"Mobile\",\"value\":\"XXXXX X0001\"},{\"label\":\"District\",\"value\":\"Sitapur\"},{\"label\":\"Institution\",\"value\":\"Western UP Institute of Technology (demo)\"},{\"label\":\"Course\",\"value\":\"B.Tech Computer Science & Engineering\"},{\"label\":\"Year of study\",\"value\":\"2\"},{\"label\":\"Category\",\"value\":\"OBC\"},{\"label\":\"Bank\",\"value\":\"Demo Gramin Bank\"},{\"label\":\"Account number\",\"value\":\"XXXX XXXX 4821\"}],\"documents\":[{\"label\":\"Passport photo\",\"attached\":true},{\"label\":\"Income certificate\",\"attached\":true},{\"label\":\"Caste certificate\",\"attached\":true}]}}"
+  },
+  {
+    "url": "GET /api/cafe/session",
+    "status": 200,
+    "body": "{\"status\":\"approved\",\"cafeName\":\"Shree Cyber Point (demo)\",\"approvedBy\":\"Phone\",\"expiresAt\":{\"iso\":\"2026-12-04T18:52:15.477Z\",\"full\":\"05 Dec 2026, 00:22:15 IST\",\"time\":\"00:22:15 IST\"},\"secondsLeft\":900,\"printUsed\":false}"
+  },
+  {
+    "url": "GET /api/cafe/session",
+    "status": 200,
+    "body": "{\"status\":\"approved\",\"cafeName\":\"Shree Cyber Point (demo)\",\"approvedBy\":\"Phone\",\"expiresAt\":{\"iso\":\"2026-12-04T18:52:15.477Z\",\"full\":\"05 Dec 2026, 00:22:15 IST\",\"time\":\"00:22:15 IST\"},\"secondsLeft\":897,\"printUsed\":false}"
+  },
+  {
+    "url": "GET /api/cafe/session",
+    "status": 200,
+    "body": "{\"status\":\"approved\",\"cafeName\":\"Shree Cyber Point (demo)\",\"approvedBy\":\"Phone\",\"expiresAt\":{\"iso\":\"2026-12-04T18:52:15.477Z\",\"full\":\"05 Dec 2026, 00:22:15 IST\",\"time\":\"00:22:15 IST\"},\"secondsLeft\":894,\"printUsed\":false}"
+  },
+  {
+    "url": "GET /api/cafe/session",
+    "status": 200,
+    "body": "{\"status\":\"approved\",\"cafeName\":\"Shree Cyber Point (demo)\",\"approvedBy\":\"Phone\",\"expiresAt\":{\"iso\":\"2026-12-04T18:52:15.477Z\",\"full\":\"05 Dec 2026, 00:22:15 IST\",\"time\":\"00:22:15 IST\"},\"secondsLeft\":891,\"printUsed\":false}"
+  },
+  {
+    "url": "POST /api/cafe/print",
+    "status": 200,
+    "body": "{\"cafeName\":\"Shree Cyber Point (demo)\",\"fetchedAt\":{\"iso\":\"2026-12-04T18:37:27.747Z\",\"full\":\"05 Dec 2026, 00:07:27 IST\",\"time\":\"00:07:27 IST\"},\"view\":{\"applicationNo\":\"FS-C9N4-ETEG\",\"scheme\":\"State Post-Matric Scholarship 2026–27 (demo)\",\"status\":\"submitted\",\"receiptNo\":\"SCH-26-004898\",\"submittedAt\":{\"iso\":\"2026-12-04T18:36:38.282Z\",\"full\":\"05 Dec 2026, 00:06:38 IST\",\"time\":\"00:06:38 IST\"},\"steps\":[{\"n\":1,\"title\":\"Personal\"},{\"n\":2,\"title\":\"Academic\"},{\"n\":3,\"title\":\"Income & Category\"},{\"n\":4,\"title\":\"Bank\"},{\"n\":5,\"title\":\"Documents\"},{\"n\":6,\"title\":\"Review & Final Submit\"}],\"fields\":[{\"label\":\"Full name (as on Aadhaar)\",\"value\":\"Rohit Verma\"},{\"label\":\"Father's name\",\"value\":\"Suresh Verma\"},{\"label\":\"Gender\",\"value\":\"Male\"},{\"label\":\"Aadhaar number (demo)\",\"value\":\"XXXX XXXX 7316\"},{\"label\":\"Mobile\",\"value\":\"XXXXX X0001\"},{\"label\":\"District\",\"value\":\"Sitapur\"},{\"label\":\"Institution\",\"value\":\"Western UP Institute of Technology (demo)\"},{\"label\":\"Course\",\"value\":\"B.Tech Computer Science & Engineering\"},{\"label\":\"Year of study\",\"value\":\"2\"},{\"label\":\"Category\",\"value\":\"OBC\"},{\"label\":\"Bank\",\"value\":\"Demo Gramin Bank\"},{\"label\":\"Account number\",\"value\":\"XXXX XXXX 4821\"}],\"documents\":[{\"label\":\"Passport photo\",\"attached\":true},{\"label\":\"Income certificate\",\"attached\":true},{\"label\":\"Caste certificate\",\"attached\":true}]}}"
+  },
+  {
+    "url": "GET /api/cafe/session",
+    "status": 200,
+    "body": "{\"status\":\"approved\",\"cafeName\":\"Shree Cyber Point (demo)\",\"approvedBy\":\"Phone\",\"expiresAt\":{\"iso\":\"2026-12-04T18:52:15.477Z\",\"full\":\"05 Dec 2026, 00:22:15 IST\",\"time\":\"00:22:15 IST\"},\"secondsLeft\":888,\"printUsed\":true}"
+  },
+  {
+    "url": "GET /api/cafe/session",
+    "status": 200,
+    "body": "{\"status\":\"approved\",\"cafeName\":\"Shree Cyber Point (demo)\",\"approvedBy\":\"Phone\",\"expiresAt\":{\"iso\":\"2026-12-04T18:52:15.477Z\",\"full\":\"05 Dec 2026, 00:22:15 IST\",\"time\":\"00:22:15 IST\"},\"secondsLeft\":885,\"printUsed\":true}"
+  },
+  {
+    "url": "POST /api/cafe/end",
+    "status": 200,
+    "body": "{\"status\":\"ended\",\"reason\":\"printed\",\"message\":\"Printed. The session has ended.\"}"
+  }
+]

@@ -1,0 +1,634 @@
+{
+  "base": "https://final-submit.codescriet.dev",
+  "recordedAt": "2026-12-04T18:39:26.007Z",
+  "application": "FS-C9N4-ETEG",
+  "receipt": "SCH-26-004898",
+  "syncApplication": "FS-GY7D-0BGT",
+  "files": {
+    "laptop-never-arrived": "full/laptop-never-arrive.mp4",
+    "laptop-rejected": "full/laptop-rejecte.mp4",
+    "laptop": "full/lapto.mp4",
+    "cafe-pc": "full/cafe-p.mp4",
+    "cafe-pc-revoke": "full/cafe-pc-revok.mp4",
+    "phone": "full/phon.mp4",
+    "laptop-sync": "full/laptop-syn.mp4",
+    "tablet": "full/table.mp4"
+  },
+  "stills": [
+    {
+      "name": "c01-title-deadline",
+      "seconds": 4,
+      "note": "title card (caption for the opening)"
+    },
+    {
+      "name": "s15-cafe-network-response",
+      "seconds": 6,
+      "note": "raw JSON the café received (GET /api/cafe/view): masked values only"
+    },
+    {
+      "name": "c02-end-url",
+      "seconds": 5,
+      "note": "end card with the live URL"
+    }
+  ],
+  "marks": [
+    {
+      "device": "laptop-never-arrived",
+      "shot": "s07-never-arrived",
+      "kind": "start",
+      "at": 30.6
+    },
+    {
+      "device": "laptop-never-arrived",
+      "shot": "s07-never-arrived",
+      "kind": "check",
+      "at": 41.5,
+      "note": "Never arrived: \"Your form is intact. Submit now; it can't create a duplicate.\"",
+      "screenshot": "checks-live/s07-never-arrived-1.png",
+      "matched_at": 43.5,
+      "diff": 1.39
+    },
+    {
+      "device": "laptop-never-arrived",
+      "shot": "s07-never-arrived",
+      "kind": "check",
+      "at": 46.2,
+      "note": "Submit now → receipt",
+      "screenshot": "checks-live/s07-never-arrived-2.png",
+      "matched_at": 48.0,
+      "diff": 10.16
+    },
+    {
+      "device": "laptop-never-arrived",
+      "shot": "s07-never-arrived",
+      "kind": "end",
+      "at": 48.7
+    },
+    {
+      "device": "laptop-rejected",
+      "shot": "s08-arrived-but-rejected",
+      "kind": "start",
+      "at": 25.7
+    },
+    {
+      "device": "laptop-rejected",
+      "shot": "s08-arrived-but-rejected",
+      "kind": "check",
+      "at": 27.4,
+      "note": "Arrived but rejected: income above this scheme's limit, \"Fix it on step 3\"",
+      "screenshot": "checks-live/s08-arrived-but-rejected-1.png",
+      "matched_at": 27.2,
+      "diff": 11.03
+    },
+    {
+      "device": "laptop-rejected",
+      "shot": "s08-arrived-but-rejected",
+      "kind": "end",
+      "at": 31.4
+    },
+    {
+      "device": "phone",
+      "shot": "s01-try-as-rohit-login",
+      "kind": "start",
+      "at": 0.3
+    },
+    {
+      "device": "phone",
+      "shot": "s01-try-as-rohit-login",
+      "kind": "check",
+      "at": 4.6,
+      "note": "login page; Step 2 \"Enter the OTP\" opens at the bottom (its \"Demo — no SMS is sent\" notice is just below this frame; the clip scrolls to it)",
+      "screenshot": "checks-live/s01-try-as-rohit-login-1.png",
+      "matched_at": 3.6,
+      "diff": 6.18
+    },
+    {
+      "device": "phone",
+      "shot": "s01-try-as-rohit-login",
+      "kind": "check",
+      "at": 8.1,
+      "note": "logged in: step 1 Personal, Live",
+      "screenshot": "checks-live/s01-try-as-rohit-login-2.png",
+      "matched_at": 7.7,
+      "diff": 6.29
+    },
+    {
+      "device": "phone",
+      "shot": "s01-try-as-rohit-login",
+      "kind": "end",
+      "at": 9.6
+    },
+    {
+      "device": "phone",
+      "shot": "s02-phone-fills-form",
+      "kind": "start",
+      "at": 15.3
+    },
+    {
+      "device": "phone",
+      "shot": "s02-phone-fills-form",
+      "kind": "check",
+      "at": 30.2,
+      "note": "step 6 Review & Final Submit, Final Submit enabled",
+      "screenshot": "checks-live/s02-phone-fills-form-1.png",
+      "matched_at": 29.8,
+      "diff": 6.89
+    },
+    {
+      "device": "phone",
+      "shot": "s02-phone-fills-form",
+      "kind": "end",
+      "at": 30.2
+    },
+    {
+      "device": "phone",
+      "shot": "s03-arm-drop-reply",
+      "kind": "start",
+      "at": 30.2
+    },
+    {
+      "device": "phone",
+      "shot": "s03-arm-drop-reply",
+      "kind": "check",
+      "at": 35,
+      "note": "\"Drop the reply\" checked, panel labelled SIMULATION",
+      "screenshot": "checks-live/s03-arm-drop-reply-1.png",
+      "matched_at": 35.0,
+      "diff": 6.93
+    },
+    {
+      "device": "phone",
+      "shot": "s03-arm-drop-reply",
+      "kind": "end",
+      "at": 35
+    },
+    {
+      "device": "phone",
+      "shot": "s04-final-submit-reply-lost",
+      "kind": "start",
+      "at": 36.2
+    },
+    {
+      "device": "laptop",
+      "shot": "s05-laptop-same-receipt",
+      "kind": "start",
+      "at": 35.9
+    },
+    {
+      "device": "phone",
+      "shot": "s04-final-submit-reply-lost",
+      "kind": "check",
+      "at": 36.9,
+      "note": "state \"submitting\" first on screen"
+    },
+    {
+      "device": "phone",
+      "shot": "s04-final-submit-reply-lost",
+      "kind": "check",
+      "at": 38.2,
+      "note": "state \"receipt\" first on screen"
+    },
+    {
+      "device": "phone",
+      "shot": "s04-final-submit-reply-lost",
+      "kind": "check",
+      "at": 38.6,
+      "note": "Your submission reached the server … Receipt … Don't submit again.",
+      "screenshot": "checks-live/s04-final-submit-reply-lost-3.png",
+      "matched_at": 38.8,
+      "diff": 18.87
+    },
+    {
+      "device": "phone",
+      "shot": "s04-final-submit-reply-lost",
+      "kind": "end",
+      "at": 42.2
+    },
+    {
+      "device": "laptop",
+      "shot": "s05-laptop-same-receipt",
+      "kind": "check",
+      "at": 41.9,
+      "note": "laptop shows the same receipt SCH-26-004898",
+      "screenshot": "checks-live/s05-laptop-same-receipt-1.png",
+      "matched_at": 44.7,
+      "diff": 1.49
+    },
+    {
+      "device": "laptop",
+      "shot": "s05-laptop-same-receipt",
+      "kind": "end",
+      "at": 44.9
+    },
+    {
+      "device": "laptop",
+      "shot": "s06-server-record-reply-lost",
+      "kind": "start",
+      "at": 44.9
+    },
+    {
+      "device": "laptop",
+      "shot": "s06-server-record-reply-lost",
+      "kind": "check",
+      "at": 50.9,
+      "note": "server record: 1 submission; \"Reply lost after the server saved the submission (simulated drop)\"",
+      "screenshot": "checks-live/s06-server-record-reply-lost-1.png",
+      "matched_at": 50.9,
+      "diff": 1.84
+    },
+    {
+      "device": "laptop",
+      "shot": "s06-server-record-reply-lost",
+      "kind": "end",
+      "at": 53.4
+    },
+    {
+      "device": "cafe-pc",
+      "shot": "s09-cafe-qr-code",
+      "kind": "start",
+      "at": 0.7
+    },
+    {
+      "device": "cafe-pc",
+      "shot": "s09-cafe-qr-code",
+      "kind": "check",
+      "at": 4.7,
+      "note": "QR + code 350150, \"Shree Cyber Point (demo)\"",
+      "screenshot": "checks-live/s09-cafe-qr-code-1.png",
+      "matched_at": 11.3,
+      "diff": 1.34
+    },
+    {
+      "device": "cafe-pc",
+      "shot": "s09-cafe-qr-code",
+      "kind": "end",
+      "at": 7.7
+    },
+    {
+      "device": "phone",
+      "shot": "s10-phone-approves",
+      "kind": "start",
+      "at": 63.2
+    },
+    {
+      "device": "phone",
+      "shot": "s10-phone-approves",
+      "kind": "check",
+      "at": 68.5,
+      "note": "Allow this PC? · Print only · Bank and Aadhaar hidden · 15 minutes",
+      "screenshot": "checks-live/s10-phone-approves-1.png",
+      "matched_at": 68.7,
+      "diff": 6.07
+    },
+    {
+      "device": "phone",
+      "shot": "s10-phone-approves",
+      "kind": "check",
+      "at": 74.4,
+      "note": "Approved. … can print until HH:MM",
+      "screenshot": "checks-live/s10-phone-approves-2.png",
+      "matched_at": 75.2,
+      "diff": 6.2
+    },
+    {
+      "device": "phone",
+      "shot": "s10-phone-approves",
+      "kind": "end",
+      "at": 76.9
+    },
+    {
+      "device": "cafe-pc",
+      "shot": "s11-cafe-locked-masked",
+      "kind": "start",
+      "at": 21.4
+    },
+    {
+      "device": "cafe-pc",
+      "shot": "s11-cafe-locked-masked",
+      "kind": "check",
+      "at": 22.9,
+      "note": "6 steps Locked, Print Allowed",
+      "screenshot": "checks-live/s11-cafe-locked-masked-1.png",
+      "matched_at": 22.7,
+      "diff": 1.69
+    },
+    {
+      "device": "cafe-pc",
+      "shot": "s11-cafe-locked-masked",
+      "kind": "check",
+      "at": 25.4,
+      "note": "What this PC received: Aadhaar XXXX XXXX 7316, mobile XXXXX X0001",
+      "screenshot": "checks-live/s11-cafe-locked-masked-2.png",
+      "matched_at": 25.0,
+      "diff": 1.83
+    },
+    {
+      "device": "cafe-pc",
+      "shot": "s11-cafe-locked-masked",
+      "kind": "check",
+      "at": 27.4,
+      "note": "What this PC received: account number XXXX XXXX 4821",
+      "screenshot": "checks-live/s11-cafe-locked-masked-3.png",
+      "matched_at": 26.4,
+      "diff": 1.84
+    },
+    {
+      "device": "cafe-pc",
+      "shot": "s11-cafe-locked-masked",
+      "kind": "end",
+      "at": 29.4
+    },
+    {
+      "device": "cafe-pc",
+      "shot": "s12-cafe-print-session-ends",
+      "kind": "start",
+      "at": 29.4
+    },
+    {
+      "device": "cafe-pc",
+      "shot": "s12-cafe-print-session-ends",
+      "kind": "check",
+      "at": 31.5,
+      "note": "print sheet: masked copy for printing",
+      "screenshot": "checks-live/s12-cafe-print-session-ends-1.png",
+      "matched_at": 31.5,
+      "diff": 1.89
+    },
+    {
+      "device": "cafe-pc",
+      "shot": "s12-cafe-print-session-ends",
+      "kind": "check",
+      "at": 35.4,
+      "note": "Printed. The session has ended.",
+      "screenshot": "checks-live/s12-cafe-print-session-ends-2.png",
+      "matched_at": 35.0,
+      "diff": 1.13
+    },
+    {
+      "device": "cafe-pc",
+      "shot": "s12-cafe-print-session-ends",
+      "kind": "end",
+      "at": 38.4
+    },
+    {
+      "device": "phone",
+      "shot": "s13-phone-log-printed",
+      "kind": "start",
+      "at": 95.1
+    },
+    {
+      "device": "phone",
+      "shot": "s13-phone-log-printed",
+      "kind": "check",
+      "at": 95.4,
+      "note": "Café access log: Printed at HH:MM IST",
+      "screenshot": "checks-live/s13-phone-log-printed-1.png",
+      "matched_at": 94.6,
+      "diff": 6.17
+    },
+    {
+      "device": "phone",
+      "shot": "s13-phone-log-printed",
+      "kind": "end",
+      "at": 98.4
+    },
+    {
+      "device": "cafe-pc-revoke",
+      "shot": "s14-revoke-cafe-blanks",
+      "kind": "start",
+      "at": 6.4
+    },
+    {
+      "device": "phone",
+      "shot": "s14-revoke-phone",
+      "kind": "start",
+      "at": 104.9
+    },
+    {
+      "device": "cafe-pc-revoke",
+      "shot": "s14-revoke-cafe-blanks",
+      "kind": "check",
+      "at": 9.2,
+      "note": "café: \"The student revoked access\", nothing left on screen",
+      "screenshot": "checks-live/s14-revoke-cafe-blanks-1.png",
+      "matched_at": 9.2,
+      "diff": 1.1
+    },
+    {
+      "device": "phone",
+      "shot": "s14-revoke-phone",
+      "kind": "check",
+      "at": 108,
+      "note": "phone: the café entry is Ended after Revoke now",
+      "screenshot": "checks-live/s14-revoke-phone-1.png",
+      "matched_at": 108.2,
+      "diff": 6.68
+    },
+    {
+      "device": "cafe-pc-revoke",
+      "shot": "s14-revoke-cafe-blanks",
+      "kind": "end",
+      "at": 13
+    },
+    {
+      "device": "phone",
+      "shot": "s14-revoke-phone",
+      "kind": "end",
+      "at": 111.5
+    },
+    {
+      "device": "laptop-sync",
+      "shot": "s16-laptop-mid-crop-saved",
+      "kind": "start",
+      "at": 9.7
+    },
+    {
+      "device": "laptop-sync",
+      "shot": "s16-laptop-mid-crop-saved",
+      "kind": "check",
+      "at": 19.6,
+      "note": "crop open, income certificate preview open, \"Saved on this device at …\"",
+      "screenshot": "checks-live/s16-laptop-mid-crop-saved-1.png",
+      "matched_at": 19.0,
+      "diff": 1.09
+    },
+    {
+      "device": "laptop-sync",
+      "shot": "s16-laptop-mid-crop-saved",
+      "kind": "end",
+      "at": 22.1
+    },
+    {
+      "device": "laptop-sync",
+      "shot": "s17-laptop-goes-offline",
+      "kind": "start",
+      "at": 22.1
+    },
+    {
+      "device": "laptop-sync",
+      "shot": "s17-laptop-goes-offline",
+      "kind": "check",
+      "at": 22.5,
+      "note": "offline banner",
+      "screenshot": "checks-live/s17-laptop-goes-offline-1.png",
+      "matched_at": 22.9,
+      "diff": 1.45
+    },
+    {
+      "device": "laptop-sync",
+      "shot": "s17-laptop-goes-offline",
+      "kind": "end",
+      "at": 25.1
+    },
+    {
+      "device": "tablet",
+      "shot": "s18-tablet-resume",
+      "kind": "start",
+      "at": 0
+    },
+    {
+      "device": "tablet",
+      "shot": "s18-tablet-resume",
+      "kind": "check",
+      "at": 5.8,
+      "note": "Resume where you were on Laptop? You were on step 5 on Laptop at HH:MM IST, cropping the passport photo …",
+      "screenshot": "checks-live/s18-tablet-resume-1.png",
+      "matched_at": 6.2,
+      "diff": 1.38
+    },
+    {
+      "device": "tablet",
+      "shot": "s18-tablet-resume",
+      "kind": "check",
+      "at": 11.4,
+      "note": "Resume: step 5 with the income certificate preview open, as on the laptop",
+      "screenshot": "checks-live/s18-tablet-resume-2.png",
+      "matched_at": 11.6,
+      "diff": 1.12
+    },
+    {
+      "device": "tablet",
+      "shot": "s18-tablet-resume",
+      "kind": "check",
+      "at": 16.4,
+      "note": "tablet on step 5 with the same crop box, zoom 1.5 and readout",
+      "screenshot": "checks-live/s18-tablet-resume-3.png",
+      "matched_at": 16.6,
+      "diff": 1.46
+    },
+    {
+      "device": "tablet",
+      "shot": "s18-tablet-resume",
+      "kind": "check",
+      "at": 20.2,
+      "note": "Laptop went offline … It may have changes that are not here yet",
+      "screenshot": "checks-live/s18-tablet-resume-4.png",
+      "matched_at": 25.6,
+      "diff": 1.32
+    },
+    {
+      "device": "tablet",
+      "shot": "s18-tablet-resume",
+      "kind": "end",
+      "at": 23.2
+    },
+    {
+      "device": "laptop-sync",
+      "shot": "s19-laptop-offline-edits",
+      "kind": "start",
+      "at": 48.3
+    },
+    {
+      "device": "laptop-sync",
+      "shot": "s19-laptop-offline-edits",
+      "kind": "check",
+      "at": 60.9,
+      "note": "Offline · 3 changes pending",
+      "screenshot": "checks-live/s19-laptop-offline-edits-1.png",
+      "matched_at": 68.1,
+      "diff": 1.44
+    },
+    {
+      "device": "laptop-sync",
+      "shot": "s19-laptop-offline-edits",
+      "kind": "end",
+      "at": 63.4
+    },
+    {
+      "device": "tablet",
+      "shot": "s20-tablet-sets-ifsc",
+      "kind": "start",
+      "at": 38.3
+    },
+    {
+      "device": "tablet",
+      "shot": "s20-tablet-sets-ifsc",
+      "kind": "check",
+      "at": 45.1,
+      "note": "tablet IFSC DEMO0004812 saved to server",
+      "screenshot": "checks-live/s20-tablet-sets-ifsc-1.png",
+      "matched_at": 47.1,
+      "diff": 1.46
+    },
+    {
+      "device": "tablet",
+      "shot": "s20-tablet-sets-ifsc",
+      "kind": "end",
+      "at": 47.1
+    },
+    {
+      "device": "laptop-sync",
+      "shot": "s21-conflict-prompt",
+      "kind": "start",
+      "at": 72.2
+    },
+    {
+      "device": "laptop-sync",
+      "shot": "s21-conflict-prompt",
+      "kind": "check",
+      "at": 73,
+      "note": "Two devices changed IFSC · Which one is right? · 2 other changes merged on their own.",
+      "screenshot": "checks-live/s21-conflict-prompt-1.png",
+      "matched_at": 73.4,
+      "diff": 1.46
+    },
+    {
+      "device": "laptop-sync",
+      "shot": "s21-conflict-prompt",
+      "kind": "check",
+      "at": 79.5,
+      "note": "Kept DEMO0004821 (Laptop, offline …). Not used, kept in the log: DEMO0004812 (Tablet …)",
+      "screenshot": "checks-live/s21-conflict-prompt-2.png",
+      "matched_at": 82.1,
+      "diff": 1.42
+    },
+    {
+      "device": "laptop-sync",
+      "shot": "s21-conflict-prompt",
+      "kind": "end",
+      "at": 83
+    },
+    {
+      "device": "tablet",
+      "shot": "s22-tablet-gets-choice",
+      "kind": "start",
+      "at": 57.9
+    },
+    {
+      "device": "tablet",
+      "shot": "s22-tablet-gets-choice",
+      "kind": "check",
+      "at": 58.2,
+      "note": "tablet shows DEMO0004821 (the choice, pushed live)",
+      "screenshot": "checks-live/s22-tablet-gets-choice-1.png",
+      "matched_at": 63.4,
+      "diff": 1.39
+    },
+    {
+      "device": "tablet",
+      "shot": "s22-tablet-gets-choice",
+      "kind": "end",
+      "at": 60.7
+    }
+  ]
+}

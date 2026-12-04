@@ -1,0 +1,497 @@
+{
+  "base": "https://final-submit.codescriet.dev",
+  "videoLagSeconds": {
+    "laptop-never-arrived": 1.9,
+    "laptop-rejected": -0.2,
+    "phone": 0.0,
+    "laptop": 1.4,
+    "cafe-pc": -0.3,
+    "cafe-pc-revoke": 0.0,
+    "laptop-sync": 0.4,
+    "tablet": 1.2
+  },
+  "recordedAt": "2026-12-04T18:39:26.007Z",
+  "application": "FS-C9N4-ETEG",
+  "receipt": "SCH-26-004898",
+  "syncApplication": "FS-GY7D-0BGT",
+  "shots": [
+    {
+      "shot": "c01-title-deadline",
+      "device": "still",
+      "clip": "shots/c01-title-deadline.mp4",
+      "seconds": 4,
+      "from": "stills/c01-title-deadline.png",
+      "checks": [
+        {
+          "at_in_clip": 0,
+          "frame": "stills/c01-title-deadline.png",
+          "claim": "title card (caption for the opening)"
+        }
+      ]
+    },
+    {
+      "shot": "c02-end-url",
+      "device": "still",
+      "clip": "shots/c02-end-url.mp4",
+      "seconds": 5,
+      "from": "stills/c02-end-url.png",
+      "checks": [
+        {
+          "at_in_clip": 0,
+          "frame": "stills/c02-end-url.png",
+          "claim": "end card with the live URL"
+        }
+      ]
+    },
+    {
+      "shot": "s01-try-as-rohit-login",
+      "device": "phone",
+      "clip": "shots/s01-try-as-rohit-login.mp4",
+      "seconds": 10.1,
+      "from": "full/phon.mp4 @ 0.0–10.1 s",
+      "checks": [
+        {
+          "at_in_clip": 3.6,
+          "frame": "checks/s01-try-as-rohit-login-1.png",
+          "live_screenshot": "checks-live/s01-try-as-rohit-login-1.png",
+          "how": "matched to the live screenshot (difference 6.18/255)",
+          "claim": "login page; Step 2 \"Enter the OTP\" opens at the bottom (its \"Demo — no SMS is sent\" notice is just below this frame; the clip scrolls to it)"
+        },
+        {
+          "at_in_clip": 7.7,
+          "frame": "checks/s01-try-as-rohit-login-2.png",
+          "live_screenshot": "checks-live/s01-try-as-rohit-login-2.png",
+          "how": "matched to the live screenshot (difference 6.29/255)",
+          "claim": "logged in: step 1 Personal, Live"
+        }
+      ]
+    },
+    {
+      "shot": "s02-phone-fills-form",
+      "device": "phone",
+      "clip": "shots/s02-phone-fills-form.mp4",
+      "seconds": 15.9,
+      "from": "full/phon.mp4 @ 14.8–30.7 s",
+      "checks": [
+        {
+          "at_in_clip": 15.0,
+          "frame": "checks/s02-phone-fills-form-1.png",
+          "live_screenshot": "checks-live/s02-phone-fills-form-1.png",
+          "how": "matched to the live screenshot (difference 6.89/255)",
+          "claim": "step 6 Review & Final Submit, Final Submit enabled"
+        }
+      ]
+    },
+    {
+      "shot": "s03-arm-drop-reply",
+      "device": "phone",
+      "clip": "shots/s03-arm-drop-reply.mp4",
+      "seconds": 5.8,
+      "from": "full/phon.mp4 @ 29.7–35.5 s",
+      "checks": [
+        {
+          "at_in_clip": 5.3,
+          "frame": "checks/s03-arm-drop-reply-1.png",
+          "live_screenshot": "checks-live/s03-arm-drop-reply-1.png",
+          "how": "matched to the live screenshot (difference 6.93/255)",
+          "claim": "\"Drop the reply\" checked, panel labelled SIMULATION"
+        }
+      ]
+    },
+    {
+      "shot": "s04-final-submit-reply-lost",
+      "device": "phone",
+      "clip": "shots/s04-final-submit-reply-lost.mp4",
+      "seconds": 7.0,
+      "from": "full/phon.mp4 @ 35.7–42.7 s",
+      "checks": [
+        {
+          "at_in_clip": 1.4,
+          "frame": "checks/s04-final-submit-reply-lost-1.png",
+          "live_screenshot": null,
+          "how": "mark + device lag (no screenshot: a state seen from inside the page)",
+          "claim": "state \"submitting\" first on screen"
+        },
+        {
+          "at_in_clip": 2.7,
+          "frame": "checks/s04-final-submit-reply-lost-2.png",
+          "live_screenshot": null,
+          "how": "mark + device lag (no screenshot: a state seen from inside the page)",
+          "claim": "state \"receipt\" first on screen"
+        },
+        {
+          "at_in_clip": 6.8,
+          "frame": "checks/s04-final-submit-reply-lost-3.png",
+          "live_screenshot": "checks-live/s04-final-submit-reply-lost-3.png",
+          "how": "the clip's final frame (best match 18.87/255: the screenshot was taken mid-scroll)",
+          "claim": "Your submission reached the server … Receipt … Don't submit again."
+        }
+      ]
+    },
+    {
+      "shot": "s05-laptop-same-receipt",
+      "device": "laptop",
+      "clip": "shots/s05-laptop-same-receipt.mp4",
+      "seconds": 10.0,
+      "from": "full/lapto.mp4 @ 36.8–46.8 s",
+      "checks": [
+        {
+          "at_in_clip": 7.9,
+          "frame": "checks/s05-laptop-same-receipt-1.png",
+          "live_screenshot": "checks-live/s05-laptop-same-receipt-1.png",
+          "how": "matched to the live screenshot (difference 1.49/255)",
+          "claim": "laptop shows the same receipt SCH-26-004898"
+        }
+      ]
+    },
+    {
+      "shot": "s06-server-record-reply-lost",
+      "device": "laptop",
+      "clip": "shots/s06-server-record-reply-lost.mp4",
+      "seconds": 7.6,
+      "from": "full/lapto.mp4 @ 45.8–53.4 s",
+      "checks": [
+        {
+          "at_in_clip": 5.1,
+          "frame": "checks/s06-server-record-reply-lost-1.png",
+          "live_screenshot": "checks-live/s06-server-record-reply-lost-1.png",
+          "how": "matched to the live screenshot (difference 1.84/255)",
+          "claim": "server record: 1 submission; \"Reply lost after the server saved the submission (simulated drop)\""
+        }
+      ]
+    },
+    {
+      "shot": "s07-never-arrived",
+      "device": "laptop-never-arrived",
+      "clip": "shots/s07-never-arrived.mp4",
+      "seconds": 18.5,
+      "from": "full/laptop-never-arrive.mp4 @ 32.0–50.5 s",
+      "checks": [
+        {
+          "at_in_clip": 11.5,
+          "frame": "checks/s07-never-arrived-1.png",
+          "live_screenshot": "checks-live/s07-never-arrived-1.png",
+          "how": "matched to the live screenshot (difference 1.39/255)",
+          "claim": "Never arrived: \"Your form is intact. Submit now; it can't create a duplicate.\""
+        },
+        {
+          "at_in_clip": 18.3,
+          "frame": "checks/s07-never-arrived-2.png",
+          "live_screenshot": "checks-live/s07-never-arrived-2.png",
+          "how": "the clip's final frame (best match 10.16/255: the screenshot was taken mid-scroll)",
+          "claim": "Submit now → receipt"
+        }
+      ]
+    },
+    {
+      "shot": "s08-arrived-but-rejected",
+      "device": "laptop-rejected",
+      "clip": "shots/s08-arrived-but-rejected.mp4",
+      "seconds": 6.7,
+      "from": "full/laptop-rejecte.mp4 @ 25.0–31.7 s",
+      "checks": [
+        {
+          "at_in_clip": 6.5,
+          "frame": "checks/s08-arrived-but-rejected-1.png",
+          "live_screenshot": "checks-live/s08-arrived-but-rejected-1.png",
+          "how": "the clip's final frame (best match 11.03/255: the screenshot was taken mid-scroll)",
+          "claim": "Arrived but rejected: income above this scheme's limit, \"Fix it on step 3\""
+        }
+      ]
+    },
+    {
+      "shot": "s09-cafe-qr-code",
+      "device": "cafe-pc",
+      "clip": "shots/s09-cafe-qr-code.mp4",
+      "seconds": 7.9,
+      "from": "full/cafe-p.mp4 @ 0.0–7.9 s",
+      "checks": [
+        {
+          "at_in_clip": 11.3,
+          "frame": "checks/s09-cafe-qr-code-1.png",
+          "live_screenshot": "checks-live/s09-cafe-qr-code-1.png",
+          "how": "matched to the live screenshot (difference 1.34/255)",
+          "claim": "QR + code 350150, \"Shree Cyber Point (demo)\""
+        }
+      ]
+    },
+    {
+      "shot": "s10-phone-approves",
+      "device": "phone",
+      "clip": "shots/s10-phone-approves.mp4",
+      "seconds": 14.7,
+      "from": "full/phon.mp4 @ 62.7–77.4 s",
+      "checks": [
+        {
+          "at_in_clip": 6.0,
+          "frame": "checks/s10-phone-approves-1.png",
+          "live_screenshot": "checks-live/s10-phone-approves-1.png",
+          "how": "matched to the live screenshot (difference 6.07/255)",
+          "claim": "Allow this PC? · Print only · Bank and Aadhaar hidden · 15 minutes"
+        },
+        {
+          "at_in_clip": 12.5,
+          "frame": "checks/s10-phone-approves-2.png",
+          "live_screenshot": "checks-live/s10-phone-approves-2.png",
+          "how": "matched to the live screenshot (difference 6.2/255)",
+          "claim": "Approved. … can print until HH:MM"
+        }
+      ]
+    },
+    {
+      "shot": "s11-cafe-locked-masked",
+      "device": "cafe-pc",
+      "clip": "shots/s11-cafe-locked-masked.mp4",
+      "seconds": 9.0,
+      "from": "full/cafe-p.mp4 @ 20.6–29.6 s",
+      "checks": [
+        {
+          "at_in_clip": 2.1,
+          "frame": "checks/s11-cafe-locked-masked-1.png",
+          "live_screenshot": "checks-live/s11-cafe-locked-masked-1.png",
+          "how": "matched to the live screenshot (difference 1.69/255)",
+          "claim": "6 steps Locked, Print Allowed"
+        },
+        {
+          "at_in_clip": 4.4,
+          "frame": "checks/s11-cafe-locked-masked-2.png",
+          "live_screenshot": "checks-live/s11-cafe-locked-masked-2.png",
+          "how": "matched to the live screenshot (difference 1.83/255)",
+          "claim": "What this PC received: Aadhaar XXXX XXXX 7316, mobile XXXXX X0001"
+        },
+        {
+          "at_in_clip": 5.8,
+          "frame": "checks/s11-cafe-locked-masked-3.png",
+          "live_screenshot": "checks-live/s11-cafe-locked-masked-3.png",
+          "how": "matched to the live screenshot (difference 1.84/255)",
+          "claim": "What this PC received: account number XXXX XXXX 4821"
+        }
+      ]
+    },
+    {
+      "shot": "s12-cafe-print-session-ends",
+      "device": "cafe-pc",
+      "clip": "shots/s12-cafe-print-session-ends.mp4",
+      "seconds": 9.7,
+      "from": "full/cafe-p.mp4 @ 28.6–38.3 s",
+      "checks": [
+        {
+          "at_in_clip": 2.9,
+          "frame": "checks/s12-cafe-print-session-ends-1.png",
+          "live_screenshot": "checks-live/s12-cafe-print-session-ends-1.png",
+          "how": "matched to the live screenshot (difference 1.89/255)",
+          "claim": "print sheet: masked copy for printing"
+        },
+        {
+          "at_in_clip": 6.4,
+          "frame": "checks/s12-cafe-print-session-ends-2.png",
+          "live_screenshot": "checks-live/s12-cafe-print-session-ends-2.png",
+          "how": "matched to the live screenshot (difference 1.13/255)",
+          "claim": "Printed. The session has ended."
+        }
+      ]
+    },
+    {
+      "shot": "s13-phone-log-printed",
+      "device": "phone",
+      "clip": "shots/s13-phone-log-printed.mp4",
+      "seconds": 4.3,
+      "from": "full/phon.mp4 @ 94.6–98.9 s",
+      "checks": [
+        {
+          "at_in_clip": 0.0,
+          "frame": "checks/s13-phone-log-printed-1.png",
+          "live_screenshot": "checks-live/s13-phone-log-printed-1.png",
+          "how": "matched to the live screenshot (difference 6.17/255)",
+          "claim": "Café access log: Printed at HH:MM IST"
+        }
+      ]
+    },
+    {
+      "shot": "s14-revoke-cafe-blanks",
+      "device": "cafe-pc-revoke",
+      "clip": "shots/s14-revoke-cafe-blanks.mp4",
+      "seconds": 7.0,
+      "from": "full/cafe-pc-revok.mp4 @ 5.9–12.9 s",
+      "checks": [
+        {
+          "at_in_clip": 3.3,
+          "frame": "checks/s14-revoke-cafe-blanks-1.png",
+          "live_screenshot": "checks-live/s14-revoke-cafe-blanks-1.png",
+          "how": "matched to the live screenshot (difference 1.1/255)",
+          "claim": "café: \"The student revoked access\", nothing left on screen"
+        }
+      ]
+    },
+    {
+      "shot": "s14-revoke-phone",
+      "device": "phone",
+      "clip": "shots/s14-revoke-phone.mp4",
+      "seconds": 7.6,
+      "from": "full/phon.mp4 @ 104.4–112.0 s",
+      "checks": [
+        {
+          "at_in_clip": 3.8,
+          "frame": "checks/s14-revoke-phone-1.png",
+          "live_screenshot": "checks-live/s14-revoke-phone-1.png",
+          "how": "matched to the live screenshot (difference 6.68/255)",
+          "claim": "phone: the café entry is Ended after Revoke now"
+        }
+      ]
+    },
+    {
+      "shot": "s15-cafe-network-response",
+      "device": "still",
+      "clip": "shots/s15-cafe-network-response.mp4",
+      "seconds": 6,
+      "from": "stills/s15-cafe-network-response.png",
+      "checks": [
+        {
+          "at_in_clip": 0,
+          "frame": "stills/s15-cafe-network-response.png",
+          "claim": "raw JSON the café received (GET /api/cafe/view): masked values only"
+        }
+      ]
+    },
+    {
+      "shot": "s16-laptop-mid-crop-saved",
+      "device": "laptop-sync",
+      "clip": "shots/s16-laptop-mid-crop-saved.mp4",
+      "seconds": 13.4,
+      "from": "full/laptop-syn.mp4 @ 9.6–23.0 s",
+      "checks": [
+        {
+          "at_in_clip": 9.4,
+          "frame": "checks/s16-laptop-mid-crop-saved-1.png",
+          "live_screenshot": "checks-live/s16-laptop-mid-crop-saved-1.png",
+          "how": "matched to the live screenshot (difference 1.09/255)",
+          "claim": "crop open, income certificate preview open, \"Saved on this device at …\""
+        }
+      ]
+    },
+    {
+      "shot": "s17-laptop-goes-offline",
+      "device": "laptop-sync",
+      "clip": "shots/s17-laptop-goes-offline.mp4",
+      "seconds": 4.0,
+      "from": "full/laptop-syn.mp4 @ 22.0–26.0 s",
+      "checks": [
+        {
+          "at_in_clip": 0.9,
+          "frame": "checks/s17-laptop-goes-offline-1.png",
+          "live_screenshot": "checks-live/s17-laptop-goes-offline-1.png",
+          "how": "matched to the live screenshot (difference 1.45/255)",
+          "claim": "offline banner"
+        }
+      ]
+    },
+    {
+      "shot": "s18-tablet-resume",
+      "device": "tablet",
+      "clip": "shots/s18-tablet-resume.mp4",
+      "seconds": 24.2,
+      "from": "full/table.mp4 @ 0.7–24.9 s",
+      "checks": [
+        {
+          "at_in_clip": 5.5,
+          "frame": "checks/s18-tablet-resume-1.png",
+          "live_screenshot": "checks-live/s18-tablet-resume-1.png",
+          "how": "matched to the live screenshot (difference 1.38/255)",
+          "claim": "Resume where you were on Laptop? You were on step 5 on Laptop at HH:MM IST, cropping the passport photo …"
+        },
+        {
+          "at_in_clip": 10.9,
+          "frame": "checks/s18-tablet-resume-2.png",
+          "live_screenshot": "checks-live/s18-tablet-resume-2.png",
+          "how": "matched to the live screenshot (difference 1.12/255)",
+          "claim": "Resume: step 5 with the income certificate preview open, as on the laptop"
+        },
+        {
+          "at_in_clip": 15.9,
+          "frame": "checks/s18-tablet-resume-3.png",
+          "live_screenshot": "checks-live/s18-tablet-resume-3.png",
+          "how": "matched to the live screenshot (difference 1.46/255)",
+          "claim": "tablet on step 5 with the same crop box, zoom 1.5 and readout"
+        },
+        {
+          "at_in_clip": 24.9,
+          "frame": "checks/s18-tablet-resume-4.png",
+          "live_screenshot": "checks-live/s18-tablet-resume-4.png",
+          "how": "matched to the live screenshot (difference 1.32/255)",
+          "claim": "Laptop went offline … It may have changes that are not here yet"
+        }
+      ]
+    },
+    {
+      "shot": "s19-laptop-offline-edits",
+      "device": "laptop-sync",
+      "clip": "shots/s19-laptop-offline-edits.mp4",
+      "seconds": 16.1,
+      "from": "full/laptop-syn.mp4 @ 48.2–64.3 s",
+      "checks": [
+        {
+          "at_in_clip": 19.9,
+          "frame": "checks/s19-laptop-offline-edits-1.png",
+          "live_screenshot": "checks-live/s19-laptop-offline-edits-1.png",
+          "how": "matched to the live screenshot (difference 1.44/255)",
+          "claim": "Offline · 3 changes pending"
+        }
+      ]
+    },
+    {
+      "shot": "s20-tablet-sets-ifsc",
+      "device": "tablet",
+      "clip": "shots/s20-tablet-sets-ifsc.mp4",
+      "seconds": 9.8,
+      "from": "full/table.mp4 @ 39.0–48.8 s",
+      "checks": [
+        {
+          "at_in_clip": 8.1,
+          "frame": "checks/s20-tablet-sets-ifsc-1.png",
+          "live_screenshot": "checks-live/s20-tablet-sets-ifsc-1.png",
+          "how": "matched to the live screenshot (difference 1.46/255)",
+          "claim": "tablet IFSC DEMO0004812 saved to server"
+        }
+      ]
+    },
+    {
+      "shot": "s21-conflict-prompt",
+      "device": "laptop-sync",
+      "clip": "shots/s21-conflict-prompt.mp4",
+      "seconds": 11.8,
+      "from": "full/laptop-syn.mp4 @ 72.1–83.9 s",
+      "checks": [
+        {
+          "at_in_clip": 1.3,
+          "frame": "checks/s21-conflict-prompt-1.png",
+          "live_screenshot": "checks-live/s21-conflict-prompt-1.png",
+          "how": "matched to the live screenshot (difference 1.46/255)",
+          "claim": "Two devices changed IFSC · Which one is right? · 2 other changes merged on their own."
+        },
+        {
+          "at_in_clip": 10.0,
+          "frame": "checks/s21-conflict-prompt-2.png",
+          "live_screenshot": "checks-live/s21-conflict-prompt-2.png",
+          "how": "matched to the live screenshot (difference 1.42/255)",
+          "claim": "Kept DEMO0004821 (Laptop, offline …). Not used, kept in the log: DEMO0004812 (Tablet …)"
+        }
+      ]
+    },
+    {
+      "shot": "s22-tablet-gets-choice",
+      "device": "tablet",
+      "clip": "shots/s22-tablet-gets-choice.mp4",
+      "seconds": 3.8,
+      "from": "full/table.mp4 @ 58.6–62.4 s",
+      "checks": [
+        {
+          "at_in_clip": 4.8,
+          "frame": "checks/s22-tablet-gets-choice-1.png",
+          "live_screenshot": "checks-live/s22-tablet-gets-choice-1.png",
+          "how": "matched to the live screenshot (difference 1.39/255)",
+          "claim": "tablet shows DEMO0004821 (the choice, pushed live)"
+        }
+      ]
+    }
+  ]
+}
