@@ -31,7 +31,7 @@ import type {
 import { DOCS, fieldDef, isFieldId, normalizeValue, displayValue } from '../../../../shared/form.ts';
 import { istTime } from '../../../../shared/time.ts';
 import { audit } from './audit.ts';
-import { currentSide, openConflicts, sideText } from './conflict-view.ts';
+import { currentSide, openConflicts, recentlyClosed, sideText } from './conflict-view.ts';
 import type { Db, DbOrTx, Tx } from './db-types.ts';
 import { isUuid } from './ids.ts';
 import { ServiceError } from './sandbox.ts';
@@ -54,37 +54,54 @@ export interface SyncCtx {
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Shape checks only; per-edit problems (unknown field, too long) become an "invalid" outcome. */
-export function parseEdits(raw: unknown): { epoch: number; edits: EditOp[] } {
+/** An op as received: malformed ones (a client bug, a corrupted outbox) are
+ * answered "invalid" one by one instead of failing the whole batch. */
+export type IncomingEdit = EditOp & { malformed?: true };
+
+/**
+ * Body shape checks. Per-edit problems (malformed, unknown field, too long)
+ * become an "invalid" outcome for that edit only, so one bad op never
+ * blocks or drops the student's other edits. Device times are moved onto
+ * the server's clock using the batch's `sentAt` (device clock at send).
+ */
+export function parseEdits(raw: unknown, now: Date): { epoch: number; edits: IncomingEdit[] } {
   if (!isObj(raw) || !Array.isArray(raw.edits) || !Number.isInteger(raw.epoch)) {
     throw new ServiceError(400, 'bad_request', 'Expected { epoch, edits: [...] }.');
   }
   if (raw.edits.length === 0 || raw.edits.length > MAX_EDITS_PER_SYNC) {
     throw new ServiceError(400, 'bad_edits', `Send between 1 and ${MAX_EDITS_PER_SYNC} edits.`);
   }
-  const edits = raw.edits.map((e): EditOp => {
+  const skew = skewOf(raw.sentAt, now);
+  const edits = raw.edits.map((e): IncomingEdit => {
+    const id = isObj(e) && typeof e.id === 'string' ? e.id.slice(0, 64) : '';
+    const field = isObj(e) && typeof e.field === 'string' ? e.field.slice(0, 64) : '';
     if (
       !isObj(e) ||
-      typeof e.id !== 'string' ||
-      !isUuid(e.id) ||
-      typeof e.field !== 'string' ||
+      !isUuid(id) ||
       typeof e.value !== 'string' ||
       !Number.isInteger(e.baseVersion) ||
       typeof e.madeAt !== 'number' ||
       !Number.isFinite(e.madeAt)
     ) {
-      throw new ServiceError(400, 'bad_edit', 'Each edit needs { id (UUID), field, value, baseVersion, madeAt, offline }.');
+      return { id, field, value: '', baseVersion: 0, madeAt: now.getTime(), offline: false, malformed: true };
     }
     return {
-      id: e.id.toLowerCase(),
-      field: e.field.slice(0, 64),
+      id: id.toLowerCase(),
+      field,
       value: e.value,
       baseVersion: Math.max(0, e.baseVersion as number),
-      madeAt: e.madeAt,
+      madeAt: e.madeAt + skew,
       offline: e.offline === true,
     };
   });
   return { epoch: raw.epoch as number, edits };
+}
+
+/** Server time minus the device's clock, from a `sentAt` the device stamped
+ * just before sending (0 when absent). Device times are only shown and
+ * compared after adding this, so devices with wrong clocks still agree. */
+export function skewOf(sentAt: unknown, now: Date): number {
+  return typeof sentAt === 'number' && Number.isFinite(sentAt) ? now.getTime() - sentAt : 0;
 }
 
 const clampTime = (ms: number, now: Date) => new Date(Math.min(now.getTime(), Math.max(now.getTime() - MAX_EDIT_AGE_MS, ms)));
@@ -113,7 +130,7 @@ export interface SaveEditsOutcome {
   conflictsChanged: boolean;
 }
 
-export async function saveEdits(db: Db, ctx: SyncCtx, epoch: number, ops: EditOp[], now: Date): Promise<SaveEditsOutcome> {
+export async function saveEdits(db: Db, ctx: SyncCtx, epoch: number, ops: IncomingEdit[], now: Date): Promise<SaveEditsOutcome> {
   const locked = await db.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Application" WHERE id = ${ctx.applicationId} FOR UPDATE`;
@@ -122,10 +139,13 @@ export async function saveEdits(db: Db, ctx: SyncCtx, epoch: number, ops: EditOp
         throw new ServiceError(409, 'stale_epoch', 'These changes belong to an earlier demo take. The application was reset.');
       }
 
-      const prior = new Map((await tx.edit.findMany({ where: { id: { in: ops.map((o) => o.id) } } })).map((e) => [e.id, e]));
+      const prior = new Map(
+        (await tx.edit.findMany({ where: { id: { in: ops.filter((o) => !o.malformed).map((o) => o.id) } } })).map((e) => [e.id, e]),
+      );
       const results: EditResult[] = [];
       const seen = new Map<string, EditResult>();
-      const replayOf = (op: EditOp): EditResult | null => {
+      const replayOf = (op: IncomingEdit): EditResult | null => {
+        if (op.malformed) return { id: op.id, field: op.field, outcome: 'invalid', replay: false, version: null };
         const p = prior.get(op.id);
         if (p) {
           const mine = p.applicationId === ctx.applicationId;
@@ -157,7 +177,7 @@ export async function saveEdits(db: Db, ctx: SyncCtx, epoch: number, ops: EditOp
       // still written down, so nothing a device sent disappears silently.
       if (app.status === 'submitted') {
         for (const op of ops) {
-          if (replayOf(op)) continue;
+          if (op.malformed || replayOf(op)) continue;
           await record(op, op.value.slice(0, MAX_VALUE_CHARS), 'locked', null);
           seen.set(op.id, { id: op.id, field: op.field, outcome: 'locked', replay: false, version: null });
         }
@@ -202,6 +222,36 @@ export async function saveEdits(db: Db, ctx: SyncCtx, epoch: number, ops: EditOp
             changed[op.field] = { value, version };
             await record(op, value, 'applied', version);
             result = { id: op.id, field: op.field, outcome: 'applied', replay: false, version };
+            // This device typed a new value on top of the version it was shown
+            // after its earlier edit was held: that hold is superseded. Close
+            // it (the held value stays in the log) so the prompt never asks
+            // "Laptop or Laptop?".
+            const mine = await tx.conflict.findFirst({
+              where: { applicationId: ctx.applicationId, field: op.field, heldDeviceId: ctx.deviceId, status: 'open' },
+            });
+            if (mine) {
+              await tx.conflict.update({
+                where: { id: mine.id },
+                data: {
+                  status: 'resolved',
+                  resolvedAt: now,
+                  resolvedBy: ctx.deviceLabel,
+                  kept: 'current',
+                  keptValue: value,
+                  losingValue: mine.heldValue,
+                  losingDevice: sideText({ deviceLabel: mine.heldDeviceLabel, at: istTime(mine.heldMadeAt), offline: mine.heldOffline }),
+                },
+              });
+              conflictsChanged = true;
+              await audit(
+                tx,
+                ctx.sandboxId,
+                ctx.deviceLabel,
+                `Conflict on ${labelOf(op.field)} closed: ${ctx.deviceLabel} typed a new value (${logValue(op.field, value)}). Not used, kept in the log: ${logValue(op.field, mine.heldValue)}`,
+                { conflictId: mine.id },
+                now,
+              );
+            }
           } else {
             // Another device changed this field after the version this edit was
             // made on, and the values differ: hold it until the student chooses.
@@ -283,7 +333,13 @@ export async function saveEdits(db: Db, ctx: SyncCtx, epoch: number, ops: EditOp
         const c = cur.get(f);
         if (c) fields[f] = c;
       }
-      const response: SaveEditsResponse = { results, fields, conflicts: await openConflicts(tx, ctx.applicationId), savedAt: istTime(now) };
+      const response: SaveEditsResponse = {
+        results,
+        fields,
+        conflicts: await openConflicts(tx, ctx.applicationId),
+        closedConflicts: await recentlyClosed(tx, ctx.applicationId, now),
+        savedAt: istTime(now),
+      };
       return { response, changed, conflictsChanged };
     },
     { timeout: 15_000 },
@@ -378,7 +434,12 @@ export async function resolveConflict(
     await audit(tx, ctx.sandboxId, ctx.deviceLabel, `Conflict on ${label} settled: ${message}`, { conflictId: c.id, kept }, now);
     const fv = await tx.fieldValue.findUniqueOrThrow({ where: { applicationId_field: { applicationId: ctx.applicationId, field: c.field } } });
     return {
-      response: { fields: { [c.field]: { value: fv.value, version: fv.version } }, conflicts: await openConflicts(tx, ctx.applicationId), message },
+      response: {
+        fields: { [c.field]: { value: fv.value, version: fv.version } },
+        conflicts: await openConflicts(tx, ctx.applicationId),
+        closedConflicts: await recentlyClosed(tx, ctx.applicationId, now),
+        message,
+      },
       changed,
     };
   });
@@ -399,14 +460,16 @@ export function parseScreen(raw: unknown): ScreenSnapshot | null {
 
 export function parseHeartbeat(raw: unknown, now: Date): HeartbeatRequest {
   const b = isObj(raw) ? raw : {};
+  const skew = skewOf(b.sentAt, now);
   const pending = Number.isInteger(b.pending) ? Math.min(10_000, Math.max(0, b.pending as number)) : 0;
-  const ms = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? clampTime(v, now).getTime() : null);
+  const ms = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? clampTime(v + skew, now).getTime() : null);
   return {
     pending,
     pendingSince: pending > 0 ? ms(b.pendingSince) : null,
     note: b.note === 'photo' ? 'photo' : null,
     screen: parseScreen(b.screen),
     screenAt: ms(b.screenAt),
+    sentAt: null,
   };
 }
 
@@ -459,8 +522,11 @@ export async function devicesView(db: DbOrTx, ctx: { sandboxId: string; deviceId
     orderBy: { createdAt: 'asc' },
   });
   let resume: DevicesResponse['resume'] = null;
+  // Offer another device's screen only if it moved more recently than this
+  // one did. Both times are on the server's clock (device skew removed).
+  const mineAt = rows.find((d) => d.id === ctx.deviceId)?.screenAt?.getTime() ?? 0;
   for (const d of rows) {
-    if (d.id === ctx.deviceId || !d.screenAt) continue;
+    if (d.id === ctx.deviceId || !d.screenAt || d.screenAt.getTime() <= mineAt) continue;
     const screen = parseScreen(d.screen);
     if (!screen) continue;
     if (!resume || d.screenAt.getTime() > Date.parse(resume.at.iso)) {
@@ -471,6 +537,12 @@ export async function devicesView(db: DbOrTx, ctx: { sandboxId: string; deviceId
 }
 
 const sameScreen = (a: unknown, b: ScreenSnapshot | null) => JSON.stringify(parseScreen(a)) === JSON.stringify(b);
+/** The caret moves on every keystroke; only the resume card needs it, so a
+ * caret-only change is stored but never pushed to the other devices. */
+const sameIgnoringCaret = (a: unknown, b: ScreenSnapshot | null) => {
+  const x = parseScreen(a);
+  return JSON.stringify(x && { ...x, caret: null }) === JSON.stringify(b && { ...b, caret: null });
+};
 
 /**
  * A device's heartbeat: it is alive, this many changes are waiting on it
@@ -486,7 +558,7 @@ export async function heartbeat(db: Db, ctx: { sandboxId: string; deviceId: stri
     d.pendingCount !== hb.pending ||
     d.pendingNote !== hb.note ||
     (d.pendingSince?.getTime() ?? null) !== hb.pendingSince ||
-    screenChanged;
+    (hb.screen !== null && !sameIgnoringCaret(d.screen, hb.screen));
   await db.device.update({
     where: { id: ctx.deviceId },
     data: {
@@ -510,8 +582,9 @@ export async function deviceConnected(db: DbOrTx, deviceId: string, now: Date): 
   return !isOnline(d, now);
 }
 
-/** Its last live connection closed (tab closed, lid shut, network gone). */
-export async function deviceGone(db: DbOrTx, deviceId: string, now: Date): Promise<void> {
-  await db.device.updateMany({ where: { id: deviceId }, data: { goneAt: now } });
+/** Its last live connection closed (tab closed, lid shut, network gone) at
+ * `at`. Ignored if the device was heard from since (a quick reconnect or a
+ * heartbeat that raced this write). */
+export async function deviceGone(db: DbOrTx, deviceId: string, at: Date): Promise<void> {
+  await db.device.updateMany({ where: { id: deviceId, lastSeenAt: { lte: at } }, data: { goneAt: at } });
 }
-

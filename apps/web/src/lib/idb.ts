@@ -13,9 +13,9 @@
 // Budget: at most 10 MB per application. The outbox holds at most 500 edits.
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { ApplicationDto, CropBox, CropReadout, EditOp, MeResponse, ScreenSnapshot } from '../../../../shared/api.ts';
+import type { ApplicationDto, CropBox, CropReadout, MeResponse, ScreenSnapshot } from '../../../../shared/api.ts';
 import type { DocKind, FormSnapshot } from '../../../../shared/form.ts';
-import { OUTBOX_CAP, fromLegacy } from '../state/outbox.ts';
+import { OUTBOX_CAP, fromLegacy, type OutboxOp } from '../state/outbox.ts';
 
 export const APP_BUDGET_BYTES = 10 * 1024 * 1024;
 export { OUTBOX_CAP };
@@ -41,7 +41,7 @@ export interface StoredDraft {
   applicationNo: string;
   epoch: number;
   /** The outbox, oldest first. */
-  ops: EditOp[];
+  ops: OutboxOp[];
   step: number;
   screen?: ScreenState;
   /** When the screen state last changed on this device. */
@@ -52,7 +52,7 @@ export interface StoredDraft {
 }
 
 /** What an M2 build stored: one entry per field instead of a log. */
-type LegacyDraft = Omit<StoredDraft, 'ops'> & { ops?: EditOp[]; pending?: Record<string, { value: string; baseVersion: number }> };
+type LegacyDraft = Omit<StoredDraft, 'ops'> & { ops?: OutboxOp[]; pending?: Record<string, { value: string; baseVersion: number }> };
 
 function upgradeDraft(d: LegacyDraft | undefined): StoredDraft | undefined {
   if (!d) return undefined;

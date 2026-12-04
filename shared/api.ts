@@ -59,6 +59,8 @@ export interface ApplicationDto {
   receipt: Receipt | null;
   /** Open conflicts: an edit made on an old version, held until the student chooses. */
   conflicts: ConflictDto[];
+  /** Conflicts settled in the last 30 minutes (a late, older list must not bring them back). */
+  closedConflicts: string[];
 }
 
 /** The M1/M2 save shape (PATCH /api/application/fields), kept for tabs that
@@ -242,6 +244,8 @@ export interface SaveEditsRequest {
   /** The demo take the edits were made in; edits from an older take are refused. */
   epoch: number;
   edits: EditOp[];
+  /** This device's clock when sending: the server uses it to put madeAt on its own clock. */
+  sentAt?: number;
 }
 
 export type EditOutcome = 'applied' | 'same' | 'conflict' | 'invalid' | 'locked';
@@ -262,6 +266,7 @@ export interface SaveEditsResponse {
   fields: Record<string, FieldState>;
   /** All open conflicts of the application. */
   conflicts: ConflictDto[];
+  closedConflicts: string[];
   savedAt: IstTime;
 }
 
@@ -293,6 +298,7 @@ export interface ResolveConflictRequest {
 export interface ResolveConflictResponse {
   fields: Record<string, FieldState>;
   conflicts: ConflictDto[];
+  closedConflicts: string[];
   /** "Kept DEMO0004821. Not used (kept in the log): DEMO0004812 from Tablet, 23:52 IST." */
   message: string;
 }
@@ -306,6 +312,7 @@ export interface ApplicationChanged {
   byDeviceId: string;
   at: IstTime;
   conflicts: ConflictDto[];
+  closedConflicts: string[];
 }
 
 /** Where a device is in the form: restored after a crash, and offered to the
@@ -333,6 +340,8 @@ export interface HeartbeatRequest {
   screen: ScreenSnapshot | null;
   /** When the screen state last changed (ms since epoch). */
   screenAt: number | null;
+  /** This device's clock when sending (the server corrects the times above with it). */
+  sentAt?: number | null;
 }
 
 export interface DevicePresence {

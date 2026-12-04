@@ -25,7 +25,7 @@ import { createApp } from '../src/app.ts';
 import { createApiRouter, type Notify } from '../src/routes/api.ts';
 import { attachSocket } from '../src/socket.ts';
 import { sha256Hex } from '../src/services/submit.ts';
-import { SILENT_AFTER_MS } from '../src/services/sync.ts';
+import { SILENT_AFTER_MS, deviceConnected, deviceGone, isOnline } from '../src/services/sync.ts';
 import { FILL, PHOTO_PNG, SECRET, newIntent, testDb } from './helpers.ts';
 
 const maybeDb = testDb();
@@ -150,8 +150,35 @@ d('edit log: a replayed edit is applied once', () => {
       { field: 'district', value: 'Lucknow', baseVersion: v(app, 'district') },
     ]);
     expect(r.body.results.map((x) => x.outcome)).toEqual(['invalid', 'invalid', 'invalid', 'applied']);
-    expect((await laptop.json('POST', '/api/application/edits', { epoch: 0, edits: [{ field: 'x' }] })).status).toBe(400);
+    // A malformed op (a client bug, a corrupted outbox) is refused on its own;
+    // the valid edit next to it still goes in.
+    const mixed = await laptop.json<SaveEditsResponse>('POST', '/api/application/edits', {
+      epoch: 0,
+      edits: [{ field: 'x' }, { id: randomUUID(), field: 'pincode', value: '226024', baseVersion: v(app, 'pincode'), madeAt: Date.now(), offline: false }],
+    });
+    expect(mixed.status).toBe(200);
+    expect(mixed.body.results.map((x) => x.outcome)).toEqual(['invalid', 'applied']);
+    // Only a malformed body is a 400.
     expect((await laptop.json('POST', '/api/application/edits', { epoch: 0, edits: [] })).status).toBe(400);
+    expect((await laptop.json('POST', '/api/application/edits', { edits: [{}] })).status).toBe(400);
+  });
+
+  it('the old PATCH save (tabs on the M2 build during a deploy) keeps its contract: a refused edit is a 400', async () => {
+    const { laptop, app } = await twoDevices();
+    const ok = await laptop.json<{ fields: Record<string, { value: string }> }>('PATCH', '/api/application/fields', { edits: [{ field: 'district', value: 'Lucknow', baseVersion: v(app, 'district') }] });
+    expect(ok.status).toBe(200);
+    expect(ok.body.fields.district!.value).toBe('Lucknow');
+    const bad = await laptop.json<{ error: string }>('PATCH', '/api/application/fields', { edits: [{ field: 'mobile', value: '9999999999', baseVersion: 1 }] });
+    expect(bad.status).toBe(400);
+  });
+
+  it('the edits route has its own body limit, whatever the path spelling (trailing slash, case)', async () => {
+    const { laptop, app } = await twoDevices();
+    const ops = Array.from({ length: 300 }, () => ({ id: randomUUID(), field: 'address', value: 'x'.repeat(400), baseVersion: v(app, 'address'), madeAt: Date.now(), offline: false }));
+    for (const url of ['/api/application/edits/', '/api/Application/Edits']) {
+      const r = await laptop.json('POST', url, { epoch: 0, edits: ops.map((o) => ({ ...o, id: randomUUID() })) });
+      expect(r.status).toBe(200);
+    }
   });
 
   it('takes a full 500-edit outbox in one request (over the 64 KB default body limit), refuses 501', async () => {
@@ -301,6 +328,27 @@ d('conflicts', () => {
     expect((await db.conflict.findUniqueOrThrow({ where: { id: c.id } })).kept).toBe('same');
   });
 
+  it('a device that types a new value after its edit was held closes its own hold (never "Laptop or Laptop?")', async () => {
+    const { laptop, l, applicationId } = await scene();
+    const c = l.body.conflicts[0]!;
+    // The laptop was shown the tablet's value (current version) and typed over it.
+    const r = await laptop.send([{ field: 'ifsc', value: 'DEMO0004830', baseVersion: c.current.version }]);
+    expect(r.body.results[0]!.outcome).toBe('applied');
+    expect(r.body.conflicts).toEqual([]);
+    expect(r.body.closedConflicts).toContain(c.id);
+    const row = await db.conflict.findUniqueOrThrow({ where: { id: c.id } });
+    expect(row).toMatchObject({ status: 'resolved', kept: 'current', keptValue: 'DEMO0004830', losingValue: 'DEMO0004821' });
+    expect((await db.fieldValue.findUniqueOrThrow({ where: { applicationId_field: { applicationId, field: 'ifsc' } } })).value).toBe('DEMO0004830');
+  });
+
+  it('every conflict list says which conflicts were settled recently, so a late older list cannot bring one back', async () => {
+    const { laptop, tablet, l } = await scene();
+    const c = l.body.conflicts[0]!;
+    const r = await tablet.json<ResolveConflictResponse>('POST', `/api/application/conflicts/${c.id}/resolve`, { keep: 'current', currentVersion: c.current.version });
+    expect(r.body.closedConflicts).toEqual([c.id]);
+    expect((await laptop.app()).closedConflicts).toEqual([c.id]);
+  });
+
   it('Final Submit is refused while a conflict is open, with the step to fix', async () => {
     const { laptop, l } = await scene();
     const c = l.body.conflicts[0]!;
@@ -355,6 +403,51 @@ d('devices: presence, unsynced reports, resume offer', () => {
     const back = await tablet.json<DevicesResponse>('GET', '/api/devices');
     expect(back.body.devices.find((x) => x.label === 'Laptop')!.online).toBe(true);
     tabletSock.close();
+  });
+
+  it('the resume offer is only for a device that moved less recently, judged on the server clock (device clock skew removed)', async () => {
+    const { laptop, tablet } = await twoDevices();
+    const now = Date.now();
+    // The laptop's clock is 5 minutes slow; it moved 10 s ago by its own clock.
+    const slow = now - 5 * 60_000;
+    await laptop.json('POST', '/api/devices/heartbeat', { pending: 0, screen: { step: 4, focus: 'ifsc', caret: 2, preview: null, panel: null }, screenAt: slow - 10_000, sentAt: slow });
+    const lap = await db.device.findFirstOrThrow({ where: { label: 'Laptop', sandbox: { applicationNo: laptop.applicationNo } } });
+    expect(Math.abs(lap.screenAt!.getTime() - (now - 10_000))).toBeLessThan(2_000);
+    // The tablet has not moved: it is offered the laptop's screen.
+    expect((await tablet.json<DevicesResponse>('GET', '/api/devices')).body.resume?.deviceLabel).toBe('Laptop');
+    // The tablet moves (later, on the server clock): no offer for it any more...
+    await tablet.json('POST', '/api/devices/heartbeat', { pending: 0, screen: { step: 2, focus: null, caret: null, preview: null, panel: null }, screenAt: Date.now(), sentAt: Date.now() });
+    expect((await tablet.json<DevicesResponse>('GET', '/api/devices')).body.resume).toBeNull();
+    // ...and the laptop is offered the tablet's.
+    expect((await laptop.json<DevicesResponse>('GET', '/api/devices')).body.resume?.deviceLabel).toBe('Tablet');
+  });
+
+  it('a caret-only move is stored but not pushed to the other devices', async () => {
+    const { laptop, tablet } = await twoDevices();
+    const screen = { step: 4, focus: 'ifsc', caret: 1, preview: null, panel: null };
+    await laptop.json('POST', '/api/devices/heartbeat', { pending: 0, screen, screenAt: Date.now(), sentAt: Date.now() });
+    const sock = await tablet.socket();
+    let pushes = 0;
+    sock.on('devices:changed', () => pushes++);
+    await laptop.json('POST', '/api/devices/heartbeat', { pending: 0, screen: { ...screen, caret: 5 }, screenAt: Date.now(), sentAt: Date.now() });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(pushes).toBe(0);
+    expect((await tablet.json<DevicesResponse>('GET', '/api/devices')).body.resume!.screen.caret).toBe(5);
+    await laptop.json('POST', '/api/devices/heartbeat', { pending: 0, screen: { ...screen, step: 5, focus: null, caret: null }, screenAt: Date.now(), sentAt: Date.now() });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(pushes).toBe(1);
+    sock.close();
+  });
+
+  it('a disconnect that loses the race to a quick reconnect does not mark the device gone', async () => {
+    const { laptop } = await twoDevices();
+    const lap = await db.device.findFirstOrThrow({ where: { label: 'Laptop', sandbox: { applicationNo: laptop.applicationNo } } });
+    const disconnectAt = new Date(Date.now() - 1000);
+    await deviceConnected(db, lap.id, new Date()); // the new socket, after the old one dropped
+    await deviceGone(db, lap.id, disconnectAt); // the old socket's handler, late
+    expect(isOnline(await db.device.findUniqueOrThrow({ where: { id: lap.id } }), new Date())).toBe(true);
+    await deviceGone(db, lap.id, new Date(Date.now() + 1)); // a real disconnect after it
+    expect(isOnline(await db.device.findUniqueOrThrow({ where: { id: lap.id } }), new Date(Date.now() + 2))).toBe(false);
   });
 
   it('a logged-out device is not listed; bad screen data is dropped, not stored', async () => {

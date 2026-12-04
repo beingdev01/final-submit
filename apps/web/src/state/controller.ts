@@ -15,7 +15,6 @@ import type {
   ApplicationDto,
   DevicesResponse,
   DocMeta,
-  EditOp,
   HeartbeatRequest,
   MeResponse,
   Receipt,
@@ -30,7 +29,7 @@ import { navigate } from '../lib/router.ts';
 import { nowIst } from '../lib/time.ts';
 import { SubmitFlow, browserFlowDeps, type SubmitView } from '../submit/flow.ts';
 import { mergeApp, mergeFields } from './merge.ts';
-import { addEdit, oldestMadeAt, pendingOf } from './outbox.ts';
+import { addEdit, oldestMadeAt, pendingOf, takeBatch, wire, type OutboxOp } from './outbox.ts';
 
 type Pending = Record<string, { value: string }>;
 
@@ -236,6 +235,8 @@ const POLL_MS = 3_000;
 const HEARTBEAT_MS = 10_000;
 /** After a screen or outbox change, tell the other devices soon (not on every keystroke). */
 const HEARTBEAT_SOON_MS = 800;
+/** A caret-only move (typing, arrow keys) is reported more lazily. */
+const HEARTBEAT_CARET_MS = 2_500;
 /** Sends that failed while the browser says online (flaky network, server down): try again. */
 const RETRY_MS = 5_000;
 /** With a copy on this device, do not keep the student waiting on a slow network. */
@@ -248,7 +249,7 @@ export function useController() {
   // Synchronous sources of truth for async code. The reducer state is their
   // render mirror; reading state after an await could see a stale render.
   const appRef = useRef<ApplicationDto | null>(null);
-  const opsRef = useRef<EditOp[]>([]);
+  const opsRef = useRef<OutboxOp[]>([]);
   const pendingRef = useRef<Pending>({});
   /** Ops sent and not yet answered: never changed or merged. */
   const inFlight = useRef<Set<string>>(new Set());
@@ -269,8 +270,9 @@ export function useController() {
   const offlineBootRef = useRef(false);
   /** Edits were queued because the network was down: say "Synced N changes" once they land. */
   const queuedOffline = useRef(false);
-  /** Conflict ids this device resolved: a stale GET must not bring them back. */
-  const resolvedIds = useRef<Set<string>>(new Set());
+  /** Conflict ids known to be settled (here or anywhere): a late, older list
+   * (a push after a newer reply, a slow GET) must not bring them back. */
+  const closedIds = useRef<Set<string>>(new Set());
 
   const flowRef = useRef<SubmitFlow | null>(null);
   const socketRef = useRef<Socket | null>(null);
@@ -284,8 +286,11 @@ export function useController() {
     const id = socketRef.current?.id;
     return id ? { 'X-Socket-Id': id } : {};
   };
-  const withoutResolved = (app: ApplicationDto): ApplicationDto =>
-    resolvedIds.current.size === 0 ? app : { ...app, conflicts: app.conflicts.filter((c) => !resolvedIds.current.has(c.id)) };
+  /** Take the server's conflict list, minus anything already known settled. */
+  const withConflicts = (app: ApplicationDto, list: { conflicts: ApplicationDto['conflicts']; closedConflicts?: string[] }): ApplicationDto => {
+    for (const id of list.closedConflicts ?? []) closedIds.current.add(id);
+    return { ...app, conflicts: list.conflicts.filter((c) => !closedIds.current.has(c.id)) };
+  };
 
   /** Write the outbox + screen state now: never debounced, one write in
    * flight at a time, and each write takes the latest state from the refs, so
@@ -333,7 +338,7 @@ export function useController() {
       .catch(() => {});
   }, []);
 
-  const setOps = useCallback((ops: EditOp[]) => {
+  const setOps = useCallback((ops: OutboxOp[]) => {
     opsRef.current = ops;
     pendingRef.current = pendingOf(ops);
     dispatch({ type: 'pending', pending: pendingRef.current, outbox: ops.length });
@@ -345,12 +350,12 @@ export function useController() {
     dispatch({ type: 'devices', devices: res });
     if (!resumeCheck.current) return;
     resumeCheck.current = false;
+    // The server only offers a screen newer than this device's own last move
+    // (both on its clock). Skip one already answered here, or one that would
+    // change nothing.
     const offer = res.resume;
     if (!offer || appRef.current?.status === 'submitted') return;
-    const at = Date.parse(offer.at.iso);
-    // Only an offer newer than what this device did (or already answered),
-    // and only if it would actually change something here.
-    if (at <= Math.max(screenAtRef.current, resumeSeenRef.current)) return;
+    if (Date.parse(offer.at.iso) <= resumeSeenRef.current) return;
     if (sameScreen({ ...offer.screen }, screenRef.current)) return;
     resumeRef.current = offer;
     dispatch({ type: 'resume/offer', offer });
@@ -371,6 +376,7 @@ export function useController() {
       // A device that has not moved yet has nothing to offer the others.
       screen: screenAtRef.current ? screenRef.current : null,
       screenAt: screenAtRef.current || null,
+      sentAt: Date.now(),
     };
     try {
       gotDevices(await api<DevicesResponse>('POST', '/api/devices/heartbeat', body, { headers: socketHeader(), timeoutMs: 8_000 }));
@@ -379,10 +385,13 @@ export function useController() {
     }
   }, [gotDevices]);
 
-  const heartbeatSoon = useCallback(() => {
-    if (hbTimer.current) clearTimeout(hbTimer.current);
-    hbTimer.current = setTimeout(() => void heartbeatNow(), HEARTBEAT_SOON_MS);
-  }, [heartbeatNow]);
+  const heartbeatSoon = useCallback(
+    (delay: number = HEARTBEAT_SOON_MS) => {
+      if (hbTimer.current) clearTimeout(hbTimer.current);
+      hbTimer.current = setTimeout(() => void heartbeatNow(), delay);
+    },
+    [heartbeatNow],
+  );
 
   const fetchDevices = useCallback(async () => {
     try {
@@ -396,12 +405,13 @@ export function useController() {
     (patch: Partial<ScreenState>) => {
       const next = { ...screenRef.current, ...patch };
       if (next.focus === null) next.caret = null;
-      if (sameScreen(next, screenRef.current)) return;
+      const prev = screenRef.current;
+      if (sameScreen(next, prev)) return;
       screenRef.current = next;
       screenAtRef.current = Date.now();
       dispatch({ type: 'screen', screen: next });
       void persistDraft();
-      heartbeatSoon();
+      heartbeatSoon(sameScreen({ ...next, caret: prev.caret }, prev) ? HEARTBEAT_CARET_MS : HEARTBEAT_SOON_MS);
     },
     [persistDraft, heartbeatSoon],
   );
@@ -409,7 +419,8 @@ export function useController() {
   /** Apply a fetched copy without letting a stale GET undo newer local state. */
   const setApp = useCallback(
     (fetched: ApplicationDto) => {
-      appRef.current = withoutResolved(mergeApp(appRef.current, fetched));
+      const merged = mergeApp(appRef.current, fetched);
+      appRef.current = withConflicts(merged, { conflicts: merged.conflicts, closedConflicts: fetched.closedConflicts });
       dispatch({ type: 'app/loaded', app: appRef.current });
       persistSession();
       return appRef.current;
@@ -417,9 +428,14 @@ export function useController() {
     [persistSession],
   );
 
+  const handleResetRef = useRef<() => Promise<void>>(async () => {});
+
   const refetch = useCallback(async () => {
     try {
       const app = setApp(await api<ApplicationDto>('GET', '/api/application'));
+      // A demo reset this device did not hear about (no socket at the time):
+      // start the new take properly, so old-take edits are dropped, not sent.
+      if (handledEpoch.current !== null && app.epoch !== handledEpoch.current) void handleResetRef.current();
       if (app.receipt) await flowRef.current?.applyReceipt(app.receipt);
       return app;
     } catch (err) {
@@ -430,7 +446,8 @@ export function useController() {
 
   // --- The outbox -----------------------------------------------------------
 
-  const handleResetRef = useRef<() => Promise<void>>(async () => {});
+  /** The latest flush, for the next round of a big outbox. */
+  const flushRef = useRef<() => Promise<boolean>>(async () => false);
 
   /** Send the outbox. Resolves true when nothing is left unsent. */
   const flush = useCallback(async (): Promise<boolean> => {
@@ -441,7 +458,8 @@ export function useController() {
     while (saving.current) await saving.current;
     const app0 = appRef.current;
     if (!app0 || app0.status === 'submitted') return opsRef.current.length === 0;
-    const batch = opsRef.current.slice();
+    // The oldest ops that fit in one request; the rest follow in the next round.
+    const batch = takeBatch(opsRef.current);
     if (batch.length === 0) return true;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       queuedOffline.current = true;
@@ -449,19 +467,26 @@ export function useController() {
       return false;
     }
     const sent = new Set(batch.map((o) => o.id));
+    const more = batch.length < opsRef.current.length;
     const wasOffline = queuedOffline.current || batch.some((o) => o.offline);
+    // The take these edits were made in (not whatever a GET just brought in).
+    const epoch = handledEpoch.current ?? app0.epoch;
     const run = (async () => {
       dispatch({ type: 'save/start' });
       for (const id of sent) inFlight.current.add(id);
+      // From now on these ids may exist on the server: never change them
+      // (kept in IndexedDB too, in case this tab dies before the answer).
+      opsRef.current = opsRef.current.map((o) => (sent.has(o.id) && !o.sent ? { ...o, sent: true } : o));
+      void persistDraft();
       try {
         const res = await api<SaveEditsResponse>(
           'POST',
           '/api/application/edits',
-          { epoch: app0.epoch, edits: batch },
+          { epoch, edits: batch.map(wire), sentAt: Date.now() },
           { headers: socketHeader(), timeoutMs: 20_000 },
         );
         const app = appRef.current ?? app0;
-        const nextApp = withoutResolved({ ...mergeFields(app, res.fields), conflicts: res.conflicts });
+        const nextApp = withConflicts(mergeFields(app, res.fields), res);
         appRef.current = nextApp;
         // Every op of the batch has an answer now (applied, same, held, or
         // invalid): the server owns them. Newer edits stay in the outbox.
@@ -526,8 +551,13 @@ export function useController() {
     saving.current = null;
     await persistDraft();
     heartbeatSoon();
+    // A big outbox goes in several requests.
+    if (ok && more && opsRef.current.length > 0) return flushRef.current();
     return ok && opsRef.current.length === 0;
   }, [persistDraft, persistSession, refetch, setOps, heartbeatSoon]);
+  useLayoutEffect(() => {
+    flushRef.current = flush;
+  }, [flush]);
 
   const editField = useCallback(
     (field: string, value: string) => {
@@ -622,10 +652,10 @@ export function useController() {
           { keep, currentVersion },
           { headers: socketHeader() },
         );
-        resolvedIds.current.add(id);
+        closedIds.current.add(id);
         const app = appRef.current;
         if (app) {
-          appRef.current = { ...mergeFields(app, res.fields), conflicts: res.conflicts };
+          appRef.current = withConflicts(mergeFields(app, res.fields), res);
           dispatch({ type: 'app/loaded', app: appRef.current });
           persistSession();
         }
@@ -634,7 +664,7 @@ export function useController() {
       } catch (err) {
         // Already settled elsewhere, or the value moved: show the server's truth.
         if (err instanceof ApiError && err.status === 409) {
-          if (err.code === 'already_resolved') resolvedIds.current.add(id);
+          if (err.code === 'already_resolved') closedIds.current.add(id);
           await refetch();
         }
         return (err as Error).message;
@@ -727,7 +757,7 @@ export function useController() {
       opsRef.current = [];
       pendingRef.current = {};
       remoteRef.current = {};
-      resolvedIds.current.clear();
+      closedIds.current.clear();
       screenRef.current = emptyScreen(1);
       screenAtRef.current = 0;
       resumeRef.current = null;
@@ -752,7 +782,7 @@ export function useController() {
     (p: ApplicationChanged) => {
       const app = appRef.current;
       if (!app) return;
-      const merged = withoutResolved({ ...mergeFields(app, p.fields), conflicts: p.conflicts });
+      const merged = withConflicts(mergeFields(app, p.fields), p);
       const remote = { ...remoteRef.current };
       const mine = p.byDeviceId === meRef.current?.device.id;
       for (const [field, st] of Object.entries(p.fields)) {
@@ -1045,7 +1075,7 @@ export function useController() {
       resolveConflict,
       dismissNotice,
       /** The photo draft changed or synced: report it with the next heartbeat. */
-      photoChanged: heartbeatSoon,
+      photoChanged: () => heartbeatSoon(),
     }),
     [enter, editField, flush, goToStep, syncStep, setFocus, setPreview, setPanel, restoreDone, uploadDoc, finalSubmit, checkNow, logout, refetch, handleReset, resume, dismissResume, resolveConflict, dismissNotice, heartbeatSoon],
   );

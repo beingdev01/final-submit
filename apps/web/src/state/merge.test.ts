@@ -12,6 +12,7 @@ const base: ApplicationDto = {
   documents: { photo: null, incomeCert: null, casteCert: null },
   receipt: null,
   conflicts: [],
+  closedConflicts: [],
 };
 
 describe('mergeApp', () => {

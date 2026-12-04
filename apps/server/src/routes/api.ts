@@ -132,9 +132,6 @@ export function createApiRouter(deps: ApiDeps): Router {
     next();
   });
   r.use(requireSafeContentType);
-  // Edit batches (up to 500 edits) get their own, larger limit in sync.ts.
-  const json = express.json({ limit: '64kb' });
-  r.use((req, res, next) => (req.method === 'POST' && req.path === '/application/edits' ? next() : json(req, res, next)));
 
   const requireSession: RequestHandler = async (req, res, next) => {
     const token = parseCookies(req.headers.cookie)[SESSION_COOKIE] ?? '';
@@ -143,6 +140,11 @@ export function createApiRouter(deps: ApiDeps): Router {
     res.locals.ctx = ctx;
     next();
   };
+
+  // Sync routes bring their own JSON parsers (edit batches may be bigger
+  // than 64 KB), so they are mounted before the shared one.
+  syncRoutes(r, { db, now, requireSession, notify: deps.notify });
+  r.use(express.json({ limit: '64kb' }));
 
   const requireDemo: RequestHandler = (_req, res, next) => {
     if (!deps.demoMode) return fail(res, 404, 'not_found', 'Not found.');
@@ -363,7 +365,6 @@ export function createApiRouter(deps: ApiDeps): Router {
     notifyHandoff,
   });
   photoRoutes(r, { db, now, requireSession, fail });
-  syncRoutes(r, { db, now, requireSession, notify: deps.notify });
 
   r.use((_req, res) => fail(res, 404, 'not_found', 'Not found.'));
 

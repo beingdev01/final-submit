@@ -68,11 +68,14 @@ export function attachSocket(
     socket.on('disconnect', (reason) => {
       // A restart drops every socket; that says nothing about the devices.
       if (reason === 'server shutting down') return;
+      const at = new Date();
       void (async () => {
         // Another tab of the same device still connected: the device is here.
         const others = await io.in(room(sandboxId)).fetchSockets();
         if (others.some((s) => s.data.deviceId === deviceId)) return;
-        await deviceGone(db, deviceId, new Date());
+        // Written only if nothing was heard from the device after `at`, so a
+        // quick reconnect that won the race keeps it online.
+        await deviceGone(db, deviceId, at);
         devicesChanged(sandboxId);
       })().catch(() => {});
     });

@@ -6,8 +6,9 @@ import type { ConflictDto, ConflictSide, DevicePresence, IstTime, ResumeOffer } 
 import { DOCS, displayValue, fieldDef } from '../../../../shared/form.ts';
 import type { Controller } from '../state/controller.ts';
 
-/** "23:38 IST" */
-const hm = (t: IstTime) => `${t.time.slice(0, 5)} IST`;
+/** "23:38 IST"; with the date when it was more than 12 hours ago ("03 Dec 2026, 23:38 IST"). */
+const hm = (t: IstTime) =>
+  Date.now() - Date.parse(t.iso) > 12 * 60 * 60 * 1000 ? t.full.replace(/:\d{2} IST$/, ' IST') : `${t.time.slice(0, 5)} IST`;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const fieldLabel = (id: string) => fieldDef(id)?.label ?? id;
 const docLabel = (kind: string) => DOCS.find((d) => d.kind === kind)?.label ?? kind;

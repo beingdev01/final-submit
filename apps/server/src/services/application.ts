@@ -12,7 +12,7 @@ import {
 } from '../../../../shared/form.ts';
 import { istTime } from '../../../../shared/time.ts';
 import { audit } from './audit.ts';
-import { openConflicts } from './conflict-view.ts';
+import { openConflicts, recentlyClosed } from './conflict-view.ts';
 import type { Db, DbOrTx } from './db-types.ts';
 import { ServiceError } from './sandbox.ts';
 
@@ -56,6 +56,7 @@ export async function getApplicationDto(db: Db, applicationId: string, now: Date
     documents,
     receipt: app.submission ? receiptOf(app.submission) : null,
     conflicts: await openConflicts(db, applicationId),
+    closedConflicts: await recentlyClosed(db, applicationId, now),
   };
 }
 

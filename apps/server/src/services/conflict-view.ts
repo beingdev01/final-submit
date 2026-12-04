@@ -49,3 +49,14 @@ export async function openConflicts(db: DbOrTx, applicationId: string): Promise<
   }
   return out;
 }
+
+/** Conflicts closed in the last 30 minutes. Sent with every open list, so a
+ * device that gets an older list late (a push after a newer reply) can tell
+ * which of its entries are already settled. */
+export async function recentlyClosed(db: DbOrTx, applicationId: string, now: Date): Promise<string[]> {
+  const rows = await db.conflict.findMany({
+    where: { applicationId, status: 'resolved', resolvedAt: { gt: new Date(now.getTime() - 30 * 60_000) } },
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
+}
