@@ -30,6 +30,13 @@ describe('clientIp: who a rate limit counts', () => {
     expect(clientIp('127.0.0.1', { xForwardedFor: 'garbage' })).toEqual({ ip: null, via: 'local' });
   });
 
+  it('through a Cloudflare Tunnel (cloudflared on this machine, so Caddy saw loopback): the visitor, never one shared bucket', () => {
+    expect(clientIp('127.0.0.1', { xForwardedFor: '127.0.0.1', cfConnectingIp: '203.0.113.9' })).toEqual({ ip: '203.0.113.9', via: 'cloudflare' });
+    expect(clientIp('127.0.0.1', { xForwardedFor: '::1', cfConnectingIp: '2001:db8::7' })).toEqual({ ip: '2001:db8::7', via: 'cloudflare' });
+    // A local hop with no visitor address is a local tool.
+    expect(clientIp('127.0.0.1', { xForwardedFor: '127.0.0.1' })).toEqual({ ip: null, via: 'local' });
+  });
+
   it('if the app is ever reached directly (not on loopback), the connecting address is the key, whatever the headers say', () => {
     expect(clientIp('203.0.113.50', { xForwardedFor: CF_EDGE, cfConnectingIp: '1.1.1.1' })).toEqual({ ip: '203.0.113.50', via: 'direct' });
   });

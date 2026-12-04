@@ -10,6 +10,8 @@ Source of truth: `.muse/BRIEF.md` (problem, scope, judging). Milestones: `.muse/
 - `node scripts/qa-server.ts`: QA copy of this checkout on :5091 against its own database `final_submit_dev` (created and migrated on start; run it in tmux `fs-<milestone>`, e.g. `fs-m2b`, with a restart loop). Run `npm run build` first. `node scripts/dev-db.ts <cmd>` runs any command (e.g. `npx prisma migrate dev --create-only`) against that database.
 - `npm run e2e`: Playwright 1.61.1 (matches the cached Chromium 1228) against a running server; `E2E_BASE_URL` defaults to http://localhost:5091. Screenshots go to `.muse/qa/round0N/`.
 - `npm run db:migrate` (dev, creates a migration) · `npm run db:deploy` (apply only).
+- Proof tools (M4; QA server only, they refuse :5090): `node scripts/load-test.ts --apps 50 --dupes 3 --rival 1` (exactly-once under a burst, p50/p95) · `node scripts/audit-secrets.ts` (bundle + API responses for secrets, 12-digit runs, served dotfiles) · `E2E_RESTART=1 npx playwright test e2e/m4-restart.spec.ts --project desktop-1440` (SIGKILLs the QA server mid-demo) · `scripts/ttfb.sh` (public URL through Cloudflare).
+- Backups: `scripts/backup-db.sh backup|verify <dump>|prune` (pg_dump inside `final-submit-pg`, dumps in `~/final-submit/backups/`, mode 600). Runbook: `deploy/BACKUP.md`.
 
 ## Layout and conventions
 - `apps/web`: Vite root, React 19. `apps/server/src`: Express 5. `shared/`: code used by both sides. It must be pure: no Node, DOM or React APIs. `shared/form.ts` is the single field schema, because the Final Submit fingerprint hashes fields in its fixed order. Append fields; never reorder them.
@@ -46,6 +48,13 @@ Never build, migrate or edit files in the live checkout while the app runs from 
 - A conflict is an edit made on a version another device has since changed, with a different value. It is held (Conflict row), never guessed; the choice logs the losing value. Same value is never a conflict, and neither is a device's own earlier save.
 - Presence, unsynced counts and screen state live in the Device row (heartbeat + socket connect/disconnect), never only in server memory. A silent device never gets a count: the UI says "may have".
 - Device clocks are corrected with `sentAt`; never compare one device's clock with another's.
+
+## Abuse limits and input rules (do not break)
+- Rate limits: `apps/server/src/services/rate-limit.ts` (`LIMITS`), counters in the `RateLimit` table (fixed windows, HMAC of the IP, never the raw IP). Per IP: sandboxes 20/10 min + 100/day, OTP and login 60/10 min, café codes 20/10 min, wrong café codes 20/10 min. Per application: 20 new Final Submit attempts/10 min; a retry of a known intent is never limited. Answer 429 + `Retry-After` + a plain sentence; log once per blocked window.
+- Who is asking: `apps/server/src/client-ip.ts`. CF-Connecting-IP only when the last X-Forwarded-For hop (what Caddy saw) is in Cloudflare's ranges; otherwise that hop. IPv6 counts by /64. Loopback with no forwarding header is a local tool (tests, load test): no per-IP limit. e2e tests that need limits send `X-Forwarded-For`.
+- Validation: the edit log refuses (outcome `invalid`) unknown or read-only fields and any value that can never become valid (`validateDraft` in `shared/form.ts`: per-kind characters and lengths, options, no control bytes); Final Submit runs `validateField` on every field and refuses unknown fields or documents. Whatever reaches Postgres from a client is made storable first (`pgSafe` for NUL, `isVersion` for int4).
+- Errors: no response carries a stack trace or internal message; 4xx from parsers keep their status with a plain message; dotfiles are 404. `apps/server/test/hostile.test.ts` fuzzes every endpoint (malformed JSON, wrong types, NUL bytes, huge values) and fails on any 500: add new endpoints to its list.
+- DB pool: 20 connections and a 10 s transaction wait (`apps/server/src/db.ts`); with Prisma's defaults a 600-submit burst failed 248 times.
 
 ## Definition of done
 Typecheck, lint and tests pass. `npm run build` is clean. The server was started and the changed behaviour checked with real requests (curl output or headless screenshots at 375 and 1440 px). Changes are committed with a clear message, and `.muse/BUILD_LOG.md` is updated. Never claim done on a green build alone.

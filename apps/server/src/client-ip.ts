@@ -7,10 +7,12 @@
 //
 // The VM's port 80 can also be reached directly, bypassing Cloudflare, and
 // anyone can send a CF-Connecting-IP header. So that header is believed ONLY
-// when the peer is in Cloudflare's published ranges; anyone else is keyed by
-// their own address. A request from this VM itself (loopback, no forwarding
-// header) is a local tool (tests, the load test, health checks), not internet
-// traffic: it gets no IP key and so no per-IP limit.
+// when the peer is in Cloudflare's published ranges, or is this machine itself
+// (a Cloudflare Tunnel's cloudflared connects to Caddy from loopback); anyone
+// else is keyed by their own address. A request from this VM with no visitor
+// address at all (tests, the load test, health checks) is a local tool, not
+// internet traffic: it gets no IP key and so no per-IP limit. That way a
+// change of route never lumps every visitor into one shared bucket.
 
 import { BlockList, isIP } from 'node:net';
 
@@ -89,11 +91,12 @@ export function clientIp(peerRaw: string | undefined, h: ForwardHeaders): Client
   if (peer && !isLoopback(peer)) return { ip: peer, via: 'direct' };
   const xff = one(h.xForwardedFor);
   const lastHop = normalizeIp(xff?.split(',').pop());
-  if (!lastHop) return { ip: null, via: 'local' };
-  if (isCloudflare(lastHop)) {
-    const visitor = normalizeIp(one(h.cfConnectingIp)?.split(',')[0]);
-    if (visitor) return { ip: visitor, via: 'cloudflare' };
+  const visitor = normalizeIp(one(h.cfConnectingIp)?.split(',')[0]);
+  if (!lastHop || isLoopback(lastHop)) {
+    // Straight from this machine, or through a local proxy/tunnel.
+    return visitor && lastHop ? { ip: visitor, via: 'cloudflare' } : { ip: null, via: 'local' };
   }
+  if (isCloudflare(lastHop) && visitor) return { ip: visitor, via: 'cloudflare' };
   return { ip: lastHop, via: 'proxy' };
 }
 
