@@ -176,7 +176,7 @@ test('2. a failure in this page after the server said yes does not use up the OT
   await page.getByRole('button', { name: 'Log in' }).click();
   const alert = page.getByRole('alert');
   await expect(alert).toContainText('Logged in, but this page could not open the application');
-  await expect(alert).toContainText('the same OTP still works here');
+  await expect(alert).toContainText('this OTP still works on this device until it expires');
   await screen(page, '02-login-client-failure', { taps: true });
 
   // Same code, Log in again: in.
