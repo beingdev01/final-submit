@@ -7,7 +7,7 @@ Source of truth: `.muse/BRIEF.md` (problem, scope, judging). Milestones: `.muse/
 - `npm run build`: `prisma generate` → stamp git SHA into `dist/build-info.json` → `vite build` to `dist/web`.
 - `npm start`: production server on :5090, serves `dist/web` (loads `.env`).
 - `npm run typecheck` (tsc 7, `-b`, no emit) · `npm run lint` (oxlint) · `npm test` (vitest; integration tests use the `final_submit_test` DB, created automatically).
-- `node scripts/qa-server.ts`: QA copy of this checkout on :5091 against its own database `final_submit_dev` (created and migrated on start; tmux `fs-m2`). Run `npm run build` first. `node scripts/dev-db.ts <cmd>` runs any command (e.g. `npx prisma migrate dev --create-only`) against that database.
+- `node scripts/qa-server.ts`: QA copy of this checkout on :5091 against its own database `final_submit_dev` (created and migrated on start; run it in tmux `fs-<milestone>`, e.g. `fs-m2b`, with a restart loop). Run `npm run build` first. `node scripts/dev-db.ts <cmd>` runs any command (e.g. `npx prisma migrate dev --create-only`) against that database.
 - `npm run e2e`: Playwright 1.61.1 (matches the cached Chromium 1228) against a running server; `E2E_BASE_URL` defaults to http://localhost:5091. Screenshots go to `.muse/qa/round0N/`.
 - `npm run db:migrate` (dev, creates a migration) · `npm run db:deploy` (apply only).
 
@@ -38,6 +38,13 @@ Never build, migrate or edit files in the live checkout while the app runs from 
 - Every change on a student device goes to IndexedDB at once (`apps/web/src/lib/idb.ts`): outbox, screen state, crop. Budget 10 MB per application, outbox ≤ 500.
 - The service worker (`apps/web/sw/sw.js`, stamped at build) never touches `/api`, `/socket.io` or `/healthz`, and never prompts for a reload while a Final Submit is in flight.
 - Encode JPEGs with `toDataURL` (see `apps/web/src/photo/image.ts`): Chrome's idle-time `toBlob` stalls after pointer input.
+
+## Sync rules (do not break)
+- Field edits go to the server only as EditOps with ids made on the device (`POST /api/application/edits`, `apps/server/src/services/sync.ts`). A known id gets its first outcome back and is never applied twice. `PATCH /application/fields` is only a shim for tabs on an older build.
+- On the device (`apps/web/src/state/outbox.ts`): an op that was ever sent is never changed under its id (its answer may have been lost); at most 500 ops, compacted per field on the earliest base version.
+- A conflict is an edit made on a version another device has since changed, with a different value. It is held (Conflict row), never guessed; the choice logs the losing value. Same value is never a conflict, and neither is a device's own earlier save.
+- Presence, unsynced counts and screen state live in the Device row (heartbeat + socket connect/disconnect), never only in server memory. A silent device never gets a count: the UI says "may have".
+- Device clocks are corrected with `sentAt`; never compare one device's clock with another's.
 
 ## Definition of done
 Typecheck, lint and tests pass. `npm run build` is clean. The server was started and the changed behaviour checked with real requests (curl output or headless screenshots at 375 and 1440 px). Changes are committed with a clear message, and `.muse/BUILD_LOG.md` is updated. Never claim done on a green build alone.
