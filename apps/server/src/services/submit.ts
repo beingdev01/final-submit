@@ -7,7 +7,8 @@
 //
 //   1. Seen this intentId before?        -> replay the recorded answer (same key, same answer)
 //   2. Application already submitted?    -> "already_submitted" + the original receipt (409)
-//   3. Deadline / data mismatch / rules? -> "rejected" + reason + the step to fix (422)
+//   3. Deadline / open conflict / data mismatch / rules?
+//                                        -> "rejected" + reason + the step to fix (422)
 //   4. Otherwise                         -> insert Submission (unique applicationId AND
 //                                           unique intentId), receipt from a DB sequence (201)
 //
@@ -18,6 +19,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { AttemptStatus, SubmitResult } from '../../../../shared/api.ts';
 import {
   canonicalSnapshot,
+  fieldDef,
   snapshotDiff,
   validateSnapshot,
   type FormSnapshot,
@@ -58,12 +60,22 @@ const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
 type Rejection = { reason: string; step: StepNo | null; field: string | null };
 
-function checkRules(args: SubmitArgs, server: FormSnapshot, deadlineAt: Date): Rejection | null {
+function checkRules(args: SubmitArgs, server: FormSnapshot, deadlineAt: Date, conflictField: string | null): Rejection | null {
   if (args.now > deadlineAt) {
     return {
       reason: `The deadline (${formatIstTime(deadlineAt)}) has passed. The portal no longer accepts submissions.`,
       step: null,
       field: null,
+    };
+  }
+
+  // Two devices disagree on a field: the student has not said which value is right.
+  if (conflictField) {
+    const def = fieldDef(conflictField);
+    return {
+      reason: `Two devices changed ${def?.label ?? conflictField}. Choose which value is right, then Final Submit again.`,
+      step: def?.step ?? null,
+      field: conflictField,
     };
   }
 
@@ -178,7 +190,8 @@ export async function submitApplication(db: Db, args: SubmitArgs): Promise<Submi
       }
 
       const server = await loadSnapshot(tx, args.applicationId);
-      const rejection = checkRules(args, server, app.sandbox.deadlineAt);
+      const conflict = await tx.conflict.findFirst({ where: { applicationId: args.applicationId, status: 'open' }, orderBy: { createdAt: 'asc' } });
+      const rejection = checkRules(args, server, app.sandbox.deadlineAt, conflict?.field ?? null);
       if (rejection) {
         await record('rejected', rejection);
         await audit(tx, args.sandboxId, args.deviceLabel, `Final Submit received (attempt ${short}): rejected`, rejection.reason, args.now);

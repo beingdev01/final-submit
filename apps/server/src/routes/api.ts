@@ -5,7 +5,6 @@ import type {
   CreateSandboxResponse,
   DemoState,
   DeviceLabel,
-  FieldEdit,
   MeResponse,
   OtpResponse,
   ServerRecord,
@@ -19,7 +18,6 @@ import {
   getDocument,
   receiptOf,
   saveDocument,
-  saveFields,
   setCurrentStep,
 } from '../services/application.ts';
 import { audit, recentAudit } from '../services/audit.ts';
@@ -39,6 +37,7 @@ import {
 import { attemptStatus, consumeDrop, submitApplication } from '../services/submit.ts';
 import { handoffRoutes, type NotifyHandoff } from './handoff.ts';
 import { photoRoutes } from './photo.ts';
+import { syncRoutes } from './sync.ts';
 
 export const SESSION_COOKIE = 'fs_session';
 
@@ -133,7 +132,9 @@ export function createApiRouter(deps: ApiDeps): Router {
     next();
   });
   r.use(requireSafeContentType);
-  r.use(express.json({ limit: '64kb' }));
+  // Edit batches (up to 500 edits) get their own, larger limit in sync.ts.
+  const json = express.json({ limit: '64kb' });
+  r.use((req, res, next) => (req.method === 'POST' && req.path === '/application/edits' ? next() : json(req, res, next)));
 
   const requireSession: RequestHandler = async (req, res, next) => {
     const token = parseCookies(req.headers.cookie)[SESSION_COOKIE] ?? '';
@@ -217,12 +218,6 @@ export function createApiRouter(deps: ApiDeps): Router {
 
   r.get('/application', requireSession, async (_req, res) => {
     res.json(await getApplicationDto(db, ctxOf(res).applicationId, now()));
-  });
-
-  r.patch('/application/fields', requireSession, async (req, res) => {
-    const edits = req.body?.edits as FieldEdit[] | undefined;
-    if (!Array.isArray(edits)) return fail(res, 400, 'bad_request', 'Expected { edits: [...] }.');
-    res.json(await saveFields(db, ctxOf(res), edits, now()));
   });
 
   r.put('/application/step', requireSession, async (req, res) => {
@@ -368,6 +363,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     notifyHandoff,
   });
   photoRoutes(r, { db, now, requireSession, fail });
+  syncRoutes(r, { db, now, requireSession, notify: deps.notify });
 
   r.use((_req, res) => fail(res, 404, 'not_found', 'Not found.'));
 

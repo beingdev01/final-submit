@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import type { DeviceLabel } from '../../../../shared/api.ts';
 import { maskMobile } from '../../../../shared/form.ts';
 import { audit } from './audit.ts';
@@ -77,7 +78,7 @@ export async function createSandbox(db: Db, now: Date): Promise<{ sandboxId: str
 }
 
 /** Demo reset between takes: seed data back, submission, attempts, photo
- * draft and café sessions gone, deadline now + 2 h. Field versions keep
+ * draft, edit log, conflicts and café sessions gone, deadline now + 2 h. Field versions keep
  * counting up so stale devices notice. Returns the café sessions it ended. */
 export async function resetSandbox(
   db: Db,
@@ -93,6 +94,13 @@ export async function resetSandbox(
     await tx.submission.deleteMany({ where: { applicationId: app.id } });
     await tx.submitAttempt.deleteMany({ where: { applicationId: app.id } });
     await tx.photoDraft.deleteMany({ where: { applicationId: app.id } });
+    // A new take starts with no edit history, no conflicts and no screen to resume.
+    await tx.edit.deleteMany({ where: { applicationId: app.id } });
+    await tx.conflict.deleteMany({ where: { applicationId: app.id } });
+    await tx.device.updateMany({
+      where: { sandboxId },
+      data: { screen: Prisma.DbNull, screenAt: null, pendingCount: 0, pendingSince: null, pendingNote: null },
+    });
     const live = await tx.handoff.findMany({ where: { sandboxId, status: { in: ['waiting', 'approved'] } }, select: { id: true } });
     const endedHandoffs = live.map((h) => h.id);
     if (endedHandoffs.length > 0) {

@@ -6,6 +6,7 @@ import type { NotifyHandoff } from './routes/handoff.ts';
 import type { Db } from './services/db-types.ts';
 import { handoffByToken } from './services/handoff.ts';
 import { lookupSession } from './services/sandbox.ts';
+import { deviceConnected, deviceGone } from './services/sync.ts';
 
 const room = (sandboxId: string) => `sandbox:${sandboxId}`;
 const cafeRoom = (handoffId: string) => `handoff:${handoffId}`;
@@ -17,7 +18,9 @@ const cafeRoom = (handoffId: string) => `handoff:${handoffId}`;
  * network allows, so a network that blocks WebSockets still gets pushes.
  *
  * Two kinds of client:
- *   - a student device: the session cookie puts it in its sandbox's room;
+ *   - a student device: the session cookie puts it in its sandbox's room.
+ *     Connecting and disconnecting are written to its Device row (presence
+ *     lives in the database, so a server restart loses nothing);
  *   - a café tab: its bearer token (handshake `auth.cafeToken`) puts it in its
  *     handoff's room, and nothing else. It never joins a sandbox room.
  */
@@ -40,14 +43,39 @@ export function attachSocket(
       const ctx = token ? await lookupSession(db, sessionSecret, token, new Date()) : null;
       if (!ctx) return next(new Error('not_logged_in'));
       socket.data.sandboxId = ctx.sandboxId;
+      socket.data.deviceId = ctx.deviceId;
       next();
     } catch (err) {
       next(err instanceof Error ? err : new Error('auth_failed'));
     }
   });
+  const devicesChanged = (sandboxId: string, exceptId?: string) => {
+    const target = io.to(room(sandboxId));
+    (exceptId ? target.except(exceptId) : target).emit('devices:changed', {});
+  };
   io.on('connection', (socket) => {
-    if (typeof socket.data.handoffId === 'string') void socket.join(cafeRoom(socket.data.handoffId));
-    else void socket.join(room(socket.data.sandboxId as string));
+    if (typeof socket.data.handoffId === 'string') {
+      void socket.join(cafeRoom(socket.data.handoffId));
+      return;
+    }
+    const sandboxId = socket.data.sandboxId as string;
+    const deviceId = socket.data.deviceId as string;
+    void socket.join(room(sandboxId));
+    deviceConnected(db, deviceId, new Date()).then(
+      (wasAway) => wasAway && devicesChanged(sandboxId, socket.id),
+      () => {},
+    );
+    socket.on('disconnect', (reason) => {
+      // A restart drops every socket; that says nothing about the devices.
+      if (reason === 'server shutting down') return;
+      void (async () => {
+        // Another tab of the same device still connected: the device is here.
+        const others = await io.in(room(sandboxId)).fetchSockets();
+        if (others.some((s) => s.data.deviceId === deviceId)) return;
+        await deviceGone(db, deviceId, new Date());
+        devicesChanged(sandboxId);
+      })().catch(() => {});
+    });
   });
   return {
     notify: (sandboxId, event, payload, exceptSocketId) => {

@@ -1,7 +1,8 @@
 import type { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { attemptStatus, submitApplication, type SubmitArgs } from '../src/services/submit.ts';
-import { saveFields } from '../src/services/application.ts';
+import { randomUUID } from 'node:crypto';
+import { saveEdits } from '../src/services/sync.ts';
 import { resetSandbox } from '../src/services/sandbox.ts';
 import { hashOf, newIntent, readySandbox, testDb } from './helpers.ts';
 
@@ -141,9 +142,14 @@ d('exactly-once Final Submit', () => {
   it('locks the form after submission', async () => {
     const a = await args();
     await submitApplication(db, a);
+    const id = randomUUID();
     await expect(
-      saveFields(db, { applicationId: a.applicationId, deviceId: a.deviceId }, [{ field: 'ifsc', value: 'DEMO0004812', baseVersion: 1 }], new Date()),
-    ).rejects.toMatchObject({ status: 423 });
+      saveEdits(db, a, 0, [{ id, field: 'ifsc', value: 'DEMO0004812', baseVersion: 1, madeAt: Date.now(), offline: true }], new Date()),
+    ).rejects.toMatchObject({ status: 423, message: expect.stringMatching(/^Application submitted at \d{2}:\d{2}:\d{2} IST, now locked\.$/) });
+    // Not applied, but not silently dropped either: the edit is in the log as "locked".
+    const row = await db.edit.findUniqueOrThrow({ where: { id } });
+    expect(row.outcome).toBe('locked');
+    expect(row.value).toBe('DEMO0004812');
   });
 
   it('demo reset restores the seed, clears the submission and bumps field versions', async () => {

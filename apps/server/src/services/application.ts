@@ -1,19 +1,18 @@
 import { createHash } from 'node:crypto';
-import type { ApplicationDto, DocMeta, FieldEdit, Receipt, SaveFieldsResponse } from '../../../../shared/api.ts';
+import type { ApplicationDto, DocMeta, Receipt } from '../../../../shared/api.ts';
 import {
   DOCS,
   DOC_MAX_BYTES,
   DOC_MIME,
   FIELDS,
-  fieldDef,
   formatReceiptNo,
-  normalizeValue,
   type DocKind,
   type FormSnapshot,
   type StepNo,
 } from '../../../../shared/form.ts';
 import { istTime } from '../../../../shared/time.ts';
 import { audit } from './audit.ts';
+import { openConflicts } from './conflict-view.ts';
 import type { Db, DbOrTx } from './db-types.ts';
 import { ServiceError } from './sandbox.ts';
 
@@ -56,6 +55,7 @@ export async function getApplicationDto(db: Db, applicationId: string, now: Date
     fields,
     documents,
     receipt: app.submission ? receiptOf(app.submission) : null,
+    conflicts: await openConflicts(db, applicationId),
   };
 }
 
@@ -80,43 +80,6 @@ export async function assertEditable(db: DbOrTx, applicationId: string): Promise
     const when = app.submission ? istTime(app.submission.submittedAt).time : 'earlier';
     throw new ServiceError(423, 'locked', `Application submitted at ${when}, now locked.`);
   }
-}
-
-/**
- * Save field edits. Each accepted edit bumps that field's version.
- * M1 is last-write-wins; baseVersion is recorded so M2 can detect conflicts.
- */
-export async function saveFields(
-  db: Db,
-  ctx: { applicationId: string; deviceId: string },
-  edits: FieldEdit[],
-  now: Date,
-): Promise<SaveFieldsResponse> {
-  if (edits.length === 0 || edits.length > FIELDS.length) {
-    throw new ServiceError(400, 'bad_edits', 'Send between 1 and all fields.');
-  }
-  for (const e of edits) {
-    const def = fieldDef(e.field);
-    if (!def) throw new ServiceError(400, 'unknown_field', `Unknown field: ${String(e.field).slice(0, 40)}`);
-    if (def.readOnly) throw new ServiceError(400, 'read_only', `${def.label} cannot be changed.`);
-    if (typeof e.value !== 'string' || e.value.length > 500) throw new ServiceError(400, 'bad_value', 'Value too long.');
-  }
-  return db.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Application" WHERE id = ${ctx.applicationId} FOR UPDATE`;
-    await assertEditable(tx, ctx.applicationId);
-    const out: SaveFieldsResponse['fields'] = {};
-    for (const e of edits) {
-      const def = fieldDef(e.field)!;
-      const value = normalizeValue(def, e.value);
-      const row = await tx.fieldValue.upsert({
-        where: { applicationId_field: { applicationId: ctx.applicationId, field: e.field } },
-        create: { applicationId: ctx.applicationId, field: e.field, value, version: 1, updatedByDeviceId: ctx.deviceId },
-        update: { value, version: { increment: 1 }, updatedByDeviceId: ctx.deviceId },
-      });
-      out[e.field] = { value: row.value, version: row.version };
-    }
-    return { fields: out, savedAt: istTime(now) };
-  });
 }
 
 export async function setCurrentStep(db: Db, applicationId: string, step: number): Promise<void> {

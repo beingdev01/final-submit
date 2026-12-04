@@ -55,7 +55,21 @@ model Device {
   label      String
   userAgent  String
   createdAt  DateTime @default(now())
+  /// Last heartbeat or socket connect. Presence is derived from this (and
+  /// goneAt), never from server memory, so a restart loses nothing.
   lastSeenAt DateTime @default(now())
+  /// Its live connection closed (tab closed, network gone) after lastSeenAt.
+  goneAt     DateTime?
+  /// Its last heartbeat's report: changes waiting on the device and since when.
+  pendingCount   Int       @default(0)
+  pendingSince   DateTime?
+  /// What is waiting besides form edits: "photo" (the crop/working copy) or null.
+  pendingNote    String?
+  reportedAt     DateTime?
+  /// Its last screen state { step, focus, caret, preview, panel } and when it
+  /// changed, for the resume card on the student's other devices.
+  screen         Json?
+  screenAt       DateTime?
 
   sandbox  Sandbox   @relation(fields: [sandboxId], references: [id], onDelete: Cascade)
   sessions Session[]
@@ -95,6 +109,8 @@ model Application {
   submission Submission?
   attempts   SubmitAttempt[]
   photoDraft PhotoDraft?
+  edits      Edit[]
+  conflicts  Conflict[]
 }
 
 /// Every field carries its own version from day one, so M2 sync and conflict
@@ -110,6 +126,69 @@ model FieldValue {
   application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 
   @@id([applicationId, field])
+}
+
+/// The edit log: every field edit a device sent, applied or not. The id is
+/// made on the device, so a replayed edit (lost reply, retry) is found here
+/// and never applied twice.
+model Edit {
+  id            String    @id @db.Uuid
+  applicationId String
+  field         String
+  value         String
+  /// The field version the device had when the edit was made.
+  baseVersion   Int
+  deviceId      String
+  deviceLabel   String
+  /// When the device made it (its clock, clamped to the server's).
+  madeAt        DateTime
+  /// Made while the device was offline (shown in the conflict prompt).
+  offline       Boolean   @default(false)
+  receivedAt    DateTime  @default(now())
+  /// "applied" | "same" (value already there) | "conflict" (held) |
+  /// "resolved" (written by a conflict choice) | "invalid" | "locked" (after Final Submit)
+  outcome       String
+  /// The field version this edit produced (applied/resolved) or found (same).
+  resultVersion Int?
+  conflictId    String?
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, field, resultVersion])
+}
+
+/// Two devices changed the same field: the edit made on an old version is
+/// held here until the student chooses. Both values stay in the log.
+model Conflict {
+  id              String    @id
+  applicationId   String
+  field           String
+  /// "open" | "resolved"
+  status          String    @default("open")
+  /// The held edit (made on an old version) and where it came from.
+  heldEditId      String    @db.Uuid
+  heldValue       String
+  heldDeviceId    String
+  heldDeviceLabel String
+  heldMadeAt      DateTime
+  heldOffline     Boolean
+  /// Other changes in the same sync that merged on their own.
+  mergedOthers    Int       @default(0)
+  createdAt       DateTime  @default(now())
+  resolvedAt      DateTime?
+  resolvedBy      String?
+  /// "held" | "current" | "same" (the values became equal by themselves)
+  kept            String?
+  keptValue       String?
+  /// The value that was not used, kept for the record.
+  losingValue     String?
+  losingDevice    String?
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  /// Plus a hand-written partial unique index (one OPEN conflict per field per
+  /// device): see migration 20261204030957_m2b_sync_conflicts. Keep it.
+  @@index([applicationId, status])
 }
 
 /// Uploaded images (and the seeded sample certificates).

@@ -11,6 +11,7 @@ const base: ApplicationDto = {
   fields: { annualIncome: { value: '', version: 1 }, ifsc: { value: '', version: 1 } },
   documents: { photo: null, incomeCert: null, casteCert: null },
   receipt: null,
+  conflicts: [],
 };
 
 describe('mergeApp', () => {

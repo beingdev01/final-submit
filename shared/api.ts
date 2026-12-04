@@ -57,12 +57,15 @@ export interface ApplicationDto {
   fields: Record<string, FieldState>;
   documents: Record<DocKind, DocMeta | null>;
   receipt: Receipt | null;
+  /** Open conflicts: an edit made on an old version, held until the student chooses. */
+  conflicts: ConflictDto[];
 }
 
+/** The M1/M2 save shape (PATCH /api/application/fields), kept for tabs that
+ * still run an older build during a deploy. New clients send EditOps. */
 export interface FieldEdit {
   field: string;
   value: string;
-  /** The version this edit was based on (M2 uses it to detect conflicts). */
   baseVersion: number;
 }
 
@@ -216,4 +219,144 @@ export interface PhotoDraftMeta {
 export interface CafeViewResponse {
   session: CafeSession;
   view: CafeProjection;
+}
+
+// --- Sync: the edit log, conflicts, devices -----------------------------------
+
+/** One field edit as a device made it. The id is made on the device, so a
+ * replayed edit is recognised and never applied twice. */
+export interface EditOp {
+  id: string;
+  field: string;
+  value: string;
+  /** The field version the device had when the edit was made. */
+  baseVersion: number;
+  /** When it was made (device clock, ms since epoch). */
+  madeAt: number;
+  /** Made while the device was offline or could not reach the server. */
+  offline: boolean;
+}
+
+/** POST /api/application/edits */
+export interface SaveEditsRequest {
+  /** The demo take the edits were made in; edits from an older take are refused. */
+  epoch: number;
+  edits: EditOp[];
+}
+
+export type EditOutcome = 'applied' | 'same' | 'conflict' | 'invalid' | 'locked';
+
+export interface EditResult {
+  id: string;
+  field: string;
+  outcome: EditOutcome;
+  /** This id had been received before: this is its original outcome, nothing was applied again. */
+  replay: boolean;
+  /** The version it produced (applied) or found (same). */
+  version: number | null;
+}
+
+export interface SaveEditsResponse {
+  results: EditResult[];
+  /** Current state of every field these edits touched. */
+  fields: Record<string, FieldState>;
+  /** All open conflicts of the application. */
+  conflicts: ConflictDto[];
+  savedAt: IstTime;
+}
+
+export interface ConflictSide {
+  value: string;
+  deviceLabel: string;
+  at: IstTime;
+  offline: boolean;
+}
+
+export interface ConflictDto {
+  id: string;
+  field: string;
+  /** The held edit: made on a version that another device has since changed. */
+  held: ConflictSide;
+  /** What the server holds now (the form shows this until the student chooses). */
+  current: ConflictSide & { version: number };
+  /** Other changes in the same sync that merged on their own. */
+  mergedOthers: number;
+}
+
+/** POST /api/application/conflicts/:id/resolve */
+export interface ResolveConflictRequest {
+  keep: 'held' | 'current';
+  /** The current version the student saw; if it moved, they are asked again. */
+  currentVersion: number;
+}
+
+export interface ResolveConflictResponse {
+  fields: Record<string, FieldState>;
+  conflicts: ConflictDto[];
+  /** "Kept DEMO0004821. Not used (kept in the log): DEMO0004812 from Tablet, 23:52 IST." */
+  message: string;
+}
+
+/** Pushed to the application's other devices ('application:changed'). */
+export interface ApplicationChanged {
+  /** Field states that changed, with who changed them. */
+  fields: Record<string, FieldState>;
+  by: string;
+  at: IstTime;
+  conflicts: ConflictDto[];
+}
+
+/** Where a device is in the form: restored after a crash, and offered to the
+ * student's other devices as "Resume where you were?". */
+export interface ScreenSnapshot {
+  step: number;
+  /** Field id of the focused input (scroll goes to the field, never a pixel). */
+  focus: string | null;
+  /** Caret position inside that field. */
+  caret: number | null;
+  /** Document whose large preview is open. */
+  preview: DocKind | null;
+  /** An open working panel (the photo crop editor). */
+  panel: 'crop' | null;
+}
+
+/** POST /api/devices/heartbeat: small, every 10 s and soon after a screen change. */
+export interface HeartbeatRequest {
+  /** Changes on this device that the server does not have yet. */
+  pending: number;
+  /** When the oldest of them was made (ms since epoch). */
+  pendingSince: number | null;
+  /** Something besides form edits is waiting: the photo (crop or working copy). */
+  note: 'photo' | null;
+  screen: ScreenSnapshot | null;
+  /** When the screen state last changed (ms since epoch). */
+  screenAt: number | null;
+}
+
+export interface DevicePresence {
+  id: string;
+  label: DeviceLabel;
+  me: boolean;
+  /** Heard from recently and its connection is open. */
+  online: boolean;
+  lastSeen: IstTime;
+  /** Its last report of changes waiting there. Only while it is online: for a
+   * silent device nobody can know the count. */
+  pending: { count: number; since: IstTime | null; reportedAt: IstTime; note: string | null } | null;
+  /** When last heard from, it was editing (a field, the crop, or unsent changes). */
+  editing: boolean;
+}
+
+export interface ResumeOffer {
+  deviceId: string;
+  deviceLabel: DeviceLabel;
+  at: IstTime;
+  screen: ScreenSnapshot;
+}
+
+/** GET /api/devices and the heartbeat's reply. */
+export interface DevicesResponse {
+  devices: DevicePresence[];
+  /** The most recent screen state of another device of this application. */
+  resume: ResumeOffer | null;
 }
