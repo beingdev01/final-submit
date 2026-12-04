@@ -18,7 +18,8 @@ scripts/backup-db.sh backup            # final_submit -> backups/final_submit-<U
   and it only reads. A dump is one consistent snapshot, so a submit that is half-way through
   is either fully in it or not at all.
 - Output: `~/final-submit/backups/final_submit-YYYYMMDD-HHMMSSZ.dump` plus `.counts`
-  (row count per table, taken right after the dump, for `verify`).
+  (rows per table inside the dump, read from the dump itself, so a live app writing
+  meanwhile cannot make `verify` disagree).
 - Measured on 4 Dec 2026: 300 KB, 15 tables, 3,628 rows, 1.7 s.
 
 ## Prove a dump restores
@@ -29,8 +30,8 @@ scripts/backup-db.sh verify backups/final_submit-<UTC>.dump
 
 Creates the scratch database `final_submit_restore_check` in the same container, owned by
 `final_submit`, and `pg_restore`s into it with the same flags as a real restore (below,
-`--no-owner --role=final_submit --exit-on-error`), compares every table's row count with the
-`.counts` file, prints the newest receipt number as a spot check, and drops the scratch
+`--no-owner --role=final_submit --exit-on-error`), compares every table's row count with
+what the dump itself holds, prints the newest receipt number as a spot check, and drops the scratch
 database (also on failure). It never touches `final_submit`.
 
 ## Keep a few, copy one off the box

@@ -14,7 +14,9 @@ export function withPool(url: string | undefined, limit = 20): string | undefine
   if (!url) return url;
   const u = new URL(url);
   if (!u.searchParams.has('connection_limit')) u.searchParams.set('connection_limit', String(limit));
-  if (!u.searchParams.has('pool_timeout')) u.searchParams.set('pool_timeout', '20');
+  // Plain queries wait for a connection as long as transactions do (10 s),
+  // inside the browser's 15 s request timeout.
+  if (!u.searchParams.has('pool_timeout')) u.searchParams.set('pool_timeout', '10');
   return u.toString();
 }
 

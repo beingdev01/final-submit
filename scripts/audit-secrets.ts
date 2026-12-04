@@ -18,7 +18,12 @@ import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
 const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:5091';
-if (new URL(BASE).port === '5090') throw new Error('audit the QA server, not the live app');
+const target = new URL(BASE);
+if (!['localhost', '127.0.0.1'].includes(target.hostname) || target.port === '5090') {
+  // It writes (sandboxes, OTPs, a café session): never against the live app.
+  console.error(`refusing to audit ${BASE}: only the QA server on localhost (never :5090)`);
+  process.exit(2);
+}
 
 process.loadEnvFile(path.join(root, '.env'));
 const NOT_SECRET = new Set(['PORT', 'HOST', 'NODE_ENV', 'PUBLIC_ORIGIN', 'DEMO_MODE']);

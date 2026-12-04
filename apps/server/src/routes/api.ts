@@ -169,7 +169,6 @@ export function createApiRouter(deps: ApiDeps): Router {
   // --- Sandbox + demo OTP login -------------------------------------------
 
   r.post('/sandboxes', limits.perIp(LIMITS.sandboxBurst, LIMITS.sandboxDay), async (_req, res) => {
-    await limits.limiter.prune(now());
     const sb = await createSandbox(db, now());
     const body: CreateSandboxResponse = { applicationNo: sb.applicationNo, maskedMobile: 'XXXXX X0001' };
     res.status(201).json(body);

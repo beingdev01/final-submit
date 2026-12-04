@@ -5,6 +5,7 @@ import { readBuildInfo } from './build-info.ts';
 import { ConfigError, loadConfig } from './config.ts';
 import { checkDb, prisma } from './db.ts';
 import { createApiRouter, type Notify } from './routes/api.ts';
+import { RateLimiter } from './services/rate-limit.ts';
 import type { NotifyHandoff } from './routes/handoff.ts';
 import { attachSocket } from './socket.ts';
 import { formatIst } from '../../../shared/time.ts';
@@ -76,6 +77,13 @@ function main(): void {
   prisma.serverBoot.create({ data: { sha: build.sha } }).catch((err: unknown) => {
     console.error(`[boot] could not record ServerBoot: ${oneLine(err)}`);
   });
+
+  // Old rate-limit windows are useless: drop them hourly, off the request path.
+  const limiter = new RateLimiter(prisma, config.sessionSecret);
+  const pruneLimits = () =>
+    limiter.prune(new Date()).catch((err: unknown) => console.error(`[rate-limit] prune failed: ${oneLine(err)}`));
+  setTimeout(pruneLimits, 60_000).unref();
+  setInterval(pruneLimits, 60 * 60_000).unref();
 
   let closing = false;
   const shutdown = (signal: string) => {

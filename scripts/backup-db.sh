@@ -35,6 +35,15 @@ counts() {
   done
 }
 
+# Rows per table INSIDE a dump, from its own COPY blocks: the dump's single
+# snapshot, so a live app writing meanwhile cannot make the numbers disagree.
+dump_counts() {
+  docker exec -i "$CONTAINER" pg_restore --data-only -f - < "$1" | awk '
+    inblk && $0 == "\\." { print t, n; inblk = 0; next }
+    inblk { n++; next }
+    /^COPY public\./ { t = $2; sub(/^public\./, "", t); gsub(/"/, "", t); n = 0; inblk = 1 }'
+}
+
 cmd="${1:-}"
 case "$cmd" in
   backup)
@@ -48,8 +57,8 @@ case "$cmd" in
     start=$EPOCHREALTIME
     docker exec "$CONTAINER" pg_dump -U "$PGUSER_IN" -d "$db" --format=custom --compress=9 --no-owner > "$out.part"
     mv "$out.part" "$out"
-    # Row counts right after the dump, for `verify` (a live app may write in between).
-    counts "$db" | LC_ALL=C sort > "$out.counts"
+    # What the dump holds, table by table (also what `verify` must get back).
+    dump_counts "$out" | LC_ALL=C sort > "$out.counts"
     secs=$(awk -v a="$start" -v b="$EPOCHREALTIME" 'BEGIN { print b - a }')
     echo "dump     $out"
     echo "size     $(du -h "$out" | cut -f1)  ($(stat -c %s "$out") bytes, mode $(stat -c %a "$out"))"
@@ -61,7 +70,7 @@ case "$cmd" in
   verify)
     dump="${2:-}"
     [[ -f "$dump" ]] || die "no such dump: $dump"
-    [[ -f "$dump.counts" ]] || die "missing $dump.counts (made by 'backup')"
+    dump_counts "$dump" | LC_ALL=C sort > "$dump.counts"
     psql_in -d postgres -c "set client_min_messages = warning" -c "drop database if exists $SCRATCH" > /dev/null
     psql_in -d postgres -c "create database $SCRATCH owner $APP_ROLE" > /dev/null
     trap 'psql_in -d postgres -c "drop database if exists '"$SCRATCH"'" > /dev/null' EXIT
@@ -70,12 +79,12 @@ case "$cmd" in
     secs=$(awk -v a="$start" -v b="$EPOCHREALTIME" 'BEGIN { print b - a }')
     counts "$SCRATCH" | LC_ALL=C sort > "$dump.restored"
     printf 'restored into %s in %.1f s\n' "$SCRATCH" "$secs"
-    printf '%-22s %10s %10s\n' table at-dump restored
+    printf '%-22s %10s %10s\n' table in-dump restored
     LC_ALL=C join "$dump.counts" "$dump.restored" | awk '{ printf "%-22s %10s %10s%s\n", $1, $2, $3, ($2==$3 ? "" : "   DIFFERENT") }'
     if diff -q "$dump.counts" "$dump.restored" > /dev/null; then
       echo "OK: every table restored with the same row count"
     else
-      echo "DIFFERENT: counts differ (rows written while the dump ran show up here)"; exit 1
+      echo "DIFFERENT: the restored database does not hold what the dump holds"; exit 1
     fi
     rec="$(psql_in -d "$SCRATCH" -c 'select count(*) || '"' submissions, newest receipt seq '"' || coalesce(max("receiptSeq")::text, '"'none'"') from "Submission"')"
     echo "check    $rec"
@@ -85,7 +94,12 @@ case "$cmd" in
   prune)
     keep="${2:-14}"
     [[ "$keep" =~ ^[0-9]+$ ]] || die "keep must be a number"
-    ls -1t "$DIR"/*.dump 2>/dev/null | tail -n +"$((keep + 1))" | while read -r f; do rm -f "$f" "$f.counts"; echo "removed $f"; done
+    shopt -s nullglob
+    dumps=("$DIR"/*.dump)
+    if (( ${#dumps[@]} > keep )); then
+      ls -1t "${dumps[@]}" | tail -n +"$((keep + 1))" | while read -r f; do rm -f "$f" "$f.counts"; echo "removed $f"; done
+    fi
+    echo "kept $(( ${#dumps[@]} < keep ? ${#dumps[@]} : keep )) dump(s) in $DIR"
     ;;
 
   *)

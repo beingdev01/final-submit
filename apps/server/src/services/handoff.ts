@@ -45,6 +45,9 @@ const tokenHash = (secret: string, token: string) => hmac(secret, `cafe:${token}
 const secondsLeft = (until: Date | null, now: Date) => (until ? Math.max(0, Math.ceil((until.getTime() - now.getTime()) / 1000)) : 0);
 const cafeActor = (h: Pick<Handoff, 'cafeName'>) => `Café: ${h.cafeName}`;
 
+/** Pairing is locked for this application, so no code was compared: not a guess. */
+export class PairLocked extends ServiceError {}
+
 export function normalizeCafeName(raw: unknown): string | null {
   // eslint-disable-next-line no-control-regex
   const v = String(raw ?? '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
@@ -242,7 +245,7 @@ export async function lookupCode(db: Db, secret: string, ctx: SessionCtx, code: 
   if (claimed.length === 0) {
     const sb = await db.sandbox.findUniqueOrThrow({ where: { id: ctx.sandboxId } });
     const wait = secondsLeft(sb.pairLockedUntil, now);
-    throw new ServiceError(429, 'pair_locked', `Too many wrong codes. Pairing is locked for ${Math.max(1, Math.ceil(wait / 60))} min. Ask the café for a new code after that.`);
+    throw new PairLocked(429, 'pair_locked', `Too many wrong codes. Pairing is locked for ${Math.max(1, Math.ceil(wait / 60))} min. Ask the café for a new code after that.`);
   }
   const refund = () =>
     db.$executeRaw`UPDATE "Sandbox" SET "pairWrongTries" = GREATEST("pairWrongTries" - 1, 0) WHERE id = ${ctx.sandboxId}`;

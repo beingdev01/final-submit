@@ -179,8 +179,12 @@ export class SubmitFlow {
         return this.set({ phase: 'idle', error: 'Your session ended. Log in again; this attempt is saved and will be checked.' });
       }
       if (r.kind === 'error' && r.status === 429) {
-        // A clear answer: refused before anything was processed (rate limit).
-        // The attempt stays saved; Final Submit later reuses the same intentId.
+        // A clear answer: refused before anything was processed (rate limit;
+        // an attempt the server already has is never limited). So this one
+        // is not pending: forget it, or a reload would ask about it and show
+        // "Never arrived". The next Final Submit is a new attempt; the server
+        // still allows only one submission per application.
+        await this.deps.store.deleteIntent(intent.intentId);
         return this.set({ phase: 'idle', error: `${r.message} Nothing was processed.` });
       }
       await this.check(intent);

@@ -73,14 +73,20 @@ export function createLimits(db: Db, secret: string, now: () => Date, fail: Fail
       const key = ipKey(req);
       if (key === null) return next();
       const t = now();
-      let worst: { limit: Limit; hit: Hit } | null = null;
+      // In order (burst before daily); a refused request must not use up the
+      // later, longer limits, so stop at the first block and give back the
+      // ones this request already counted.
+      const counted: { limit: Limit; hit: Hit }[] = [];
       for (const limit of limits) {
         const hit = await limiter.hit(limit, key, t);
-        if (hit.ok) continue;
+        if (hit.ok) {
+          counted.push({ limit, hit });
+          continue;
+        }
+        for (const c of counted) await limiter.refund(c.limit, key, c.hit.windowStart);
         logBlock(limit, hit, `ip#${key.slice(0, 8)}`);
-        if (!worst || hit.retryAfterSec > worst.hit.retryAfterSec) worst = { limit, hit };
+        return tooMany(res, limit, hit);
       }
-      if (worst) return tooMany(res, worst.limit, worst.hit);
       next();
     };
 

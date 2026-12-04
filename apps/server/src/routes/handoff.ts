@@ -7,6 +7,7 @@ import { istTime } from '../../../../shared/time.ts';
 import type { Db } from '../services/db-types.ts';
 import {
   CODE_TTL_MS,
+  PairLocked,
   approveHandoff,
   cafeEnd,
   cafePrint,
@@ -102,8 +103,12 @@ export function handoffRoutes(r: Router, d: HandoffRouteDeps): void {
 
   // Wrong codes count per application (5, then a 2-minute lock) AND per
   // network: one visitor with many sandboxes could otherwise spread guesses
-  // over all of them. A code that names a real pairing (right, expired or
-  // used) is not a guess and is given back.
+  // over all of them. Each try is counted before the code is compared (so
+  // parallel guesses cannot slip under the limit) and given back when it was
+  // not a guess: a code that names a real pairing (right, expired or used),
+  // or a try refused because this application is locked (nothing compared).
+  // Over the network limit, every lookup is refused, right codes too: an
+  // answer either way would tell a guesser which codes are live.
   r.post('/handoffs/lookup', d.requireSession, async (req, res) => {
     const code = String(req.body?.code ?? '').replace(/\D/g, '');
     const key = /^\d{6}$/.test(code) ? d.limits.ipKey(req) : null;
@@ -117,7 +122,7 @@ export function handoffRoutes(r: Router, d: HandoffRouteDeps): void {
       await giveBack();
       res.json(preview);
     } catch (err) {
-      if (err instanceof ServiceError && (err.code === 'code_expired' || err.code === 'code_used')) await giveBack();
+      if (err instanceof PairLocked || (err instanceof ServiceError && (err.code === 'code_expired' || err.code === 'code_used'))) await giveBack();
       throw err;
     }
   });

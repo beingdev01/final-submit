@@ -248,6 +248,31 @@ d('rate limits: the abuse is blocked, the demo is not', () => {
     expect(judgeStatuses.filter((s) => s === 429)).toEqual([]);
   });
 
+  it('a request refused by the 10-minute limit does not use up the daily allowance', async () => {
+    const net = ip();
+    const v = new Visitor(net);
+    for (let i = 0; i < LIMITS.sandboxBurst.max; i++) await v.newSandbox();
+    for (let i = 0; i < 10; i++) expect((await v.json('POST', '/api/sandboxes', {})).status).toBe(429);
+    const key = new RateLimiter(db, SECRET).ipKey(net);
+    const day = await db.rateLimit.findMany({ where: { bucket: LIMITS.sandboxDay.bucket, key } });
+    expect(day.reduce((n, r) => n + r.count, 0)).toBe(LIMITS.sandboxBurst.max);
+  });
+
+  it('tries refused because the application is already locked compare no code: they are not counted against the network', async () => {
+    const net = ip();
+    const phone = new Visitor(net);
+    await phone.login(await phone.newSandbox());
+    for (let i = 0; i < 5; i++) await phone.req('POST', '/api/handoffs/lookup', { code: await wrongCode() }); // the 5th locks it
+    for (let i = 0; i < 12; i++) {
+      const r = await phone.json<{ error: string }>('POST', '/api/handoffs/lookup', { code: await wrongCode() });
+      expect(r.status).toBe(429);
+      expect(r.body.error).toBe('pair_locked'); // the application's lock, not the network limit
+    }
+    const key = new RateLimiter(db, SECRET).ipKey(net);
+    const rows = await db.rateLimit.findMany({ where: { bucket: LIMITS.pairWrong.bucket, key } });
+    expect(rows.reduce((n, r) => n + r.count, 0)).toBe(5);
+  });
+
   it('right codes are not guesses: looking up a live code 25 times does not use up the network\'s wrong-code budget', async () => {
     const net = ip();
     const phone = new Visitor(net);

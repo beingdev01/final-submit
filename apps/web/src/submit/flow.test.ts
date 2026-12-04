@@ -161,7 +161,7 @@ describe('SubmitFlow (browser half of exactly-once)', () => {
     expect(h.flow.current).toMatchObject({ phase: 'reached', already: false });
   });
 
-  it('rate limited (429): says so at once (no "Never arrived"); the attempt stays saved and the next try reuses its intentId', async () => {
+  it('rate limited (429): says so at once (no "Never arrived"); the refused attempt is forgotten, so a reload does not ask about it', async () => {
     let call = 0;
     const h = harness({
       post: async () =>
@@ -172,9 +172,12 @@ describe('SubmitFlow (browser half of exactly-once)', () => {
     await h.flow.submit(snap());
     expect(h.flow.current).toEqual({ phase: 'idle', error: 'Too many Final Submit attempts for this application. Try again in 3 min. Nothing was processed.' });
     expect(h.views.map((v) => v.phase)).toEqual(['sending', 'idle']);
+    expect((await h.store.intentsFor('FS-TEST-0001')).filter((i) => i.status === 'pending')).toEqual([]);
+    await h.flow.resume(); // a reload: nothing to check, so no "Never arrived"
+    expect(h.flow.current.phase).toBe('idle');
     await h.flow.submit(snap());
     expect(h.flow.current.phase).toBe('reached');
-    expect(new Set(h.posts).size).toBe(1);
+    expect(new Set(h.posts).size).toBe(2);
   });
 
   it('rejected: shows the reason and the step to fix', async () => {
