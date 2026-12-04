@@ -28,7 +28,7 @@ import type {
   SaveEditsResponse,
   ScreenSnapshot,
 } from '../../../../shared/api.ts';
-import { DOCS, fieldDef, isFieldId, normalizeValue, displayValue } from '../../../../shared/form.ts';
+import { DOCS, fieldDef, isFieldId, normalizeValue, displayValue, validateDraft } from '../../../../shared/form.ts';
 import { istTime } from '../../../../shared/time.ts';
 import { audit } from './audit.ts';
 import { currentSide, openConflicts, recentlyClosed, sideText } from './conflict-view.ts';
@@ -51,6 +51,13 @@ export interface SyncCtx {
   deviceId: string;
   deviceLabel: string;
 }
+
+/** A field version as stored (Postgres int4). 1e308 is an "integer" to JS too. */
+export const isVersion = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= -1 && (v as number) <= 2_147_483_647;
+
+/** Postgres text cannot hold NUL. A refused edit is still written to the log,
+ * so whatever a device sent must be storable (valid values never contain it). */
+export const pgSafe = (s: string) => s.replace(/\u0000/g, '\uFFFD');
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -79,7 +86,7 @@ export function parseEdits(raw: unknown, now: Date): { epoch: number; edits: Inc
       !isObj(e) ||
       !isUuid(id) ||
       typeof e.value !== 'string' ||
-      !Number.isInteger(e.baseVersion) ||
+      !isVersion(e.baseVersion) ||
       typeof e.madeAt !== 'number' ||
       !Number.isFinite(e.madeAt)
     ) {
@@ -159,8 +166,8 @@ export async function saveEdits(db: Db, ctx: SyncCtx, epoch: number, ops: Incomi
           data: {
             id: op.id,
             applicationId: ctx.applicationId,
-            field: op.field,
-            value,
+            field: pgSafe(op.field),
+            value: pgSafe(value),
             baseVersion: op.baseVersion,
             deviceId: ctx.deviceId,
             deviceLabel: ctx.deviceLabel,
@@ -203,7 +210,9 @@ export async function saveEdits(db: Db, ctx: SyncCtx, epoch: number, ops: Incomi
         const def = fieldDef(op.field);
         const value = def ? normalizeValue(def, op.value) : op.value;
         let result: EditResult;
-        if (!def || def.readOnly || value.length > MAX_VALUE_CHARS) {
+        // Unknown or read-only field, or a value that can never become valid
+        // (letters in the Aadhaar, 13 digits, a control character, too long).
+        if (!def || def.readOnly || value.length > MAX_VALUE_CHARS || validateDraft(def, value) !== null) {
           await record(op, value.slice(0, MAX_VALUE_CHARS), 'invalid', null);
           result = { id: op.id, field: op.field, outcome: 'invalid', replay: false, version: null };
         } else {

@@ -38,6 +38,7 @@ export default async function setup(project: TestProject): Promise<void> {
   });
   const db = new PrismaClient({ datasourceUrl: testUrl });
   await db.$executeRawUnsafe('TRUNCATE "Sandbox" CASCADE');
+  await db.$executeRawUnsafe('TRUNCATE "RateLimit"');
   await db.$disconnect();
   project.provide('testDatabaseUrl', testUrl);
 }

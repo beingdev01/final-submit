@@ -318,3 +318,17 @@ model PhotoDraft {
 
   application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 }
+
+/// Rate-limit counters in fixed windows: per visitor IP (HMAC of the address,
+/// never the address itself) or per application. In the database, not server
+/// memory, so a restart does not hand an abuser a fresh window and several
+/// app processes would share one count.
+model RateLimit {
+  bucket      String
+  key         String
+  windowStart DateTime
+  count       Int      @default(0)
+
+  @@id([bucket, key, windowStart])
+  @@index([windowStart])
+}

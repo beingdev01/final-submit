@@ -183,7 +183,8 @@ d('edit log: a replayed edit is applied once', () => {
 
   it('takes a full 500-edit outbox in one request (over the 64 KB default body limit), refuses 501', async () => {
     const { laptop, app } = await twoDevices();
-    const ops = Array.from({ length: 500 }, (_, i) => ({ field: i % 2 ? 'district' : 'address', value: `${i} `.padEnd(150, 'x'), baseVersion: v(app, 'district') }));
+    // 500 × ~190 bytes is about 95 KB: over the default limit. Values stay within each field's own maximum.
+    const ops = Array.from({ length: 500 }, (_, i) => ({ field: i % 2 ? 'institution' : 'address', value: `${i} `.padEnd(120, 'x'), baseVersion: v(app, 'district') }));
     const ok = await laptop.send(ops);
     expect(ok.status).toBe(200);
     expect(ok.body.results).toHaveLength(500);

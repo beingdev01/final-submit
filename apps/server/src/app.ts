@@ -79,7 +79,9 @@ export function createApp(deps: AppDeps): Express {
   // found above are 404s; everything else gets index.html.
   const indexHtml = path.join(deps.webDir, 'index.html');
   app.get('/{*splat}', (req, res) => {
-    if (path.extname(req.path) !== '') {
+    // Dotfiles (/.env, /.git/config) and file-like paths are never the app:
+    // a plain 404, so no scanner mistakes index.html for a leaked file.
+    if (path.extname(req.path) !== '' || /(^|\/)\./.test(req.path)) {
       res.status(404).set('Cache-Control', NO_STORE).type('text/plain').send('Not found');
       return;
     }
@@ -96,13 +98,21 @@ export function createApp(deps: AppDeps): Express {
     res.set('Cache-Control', NO_CACHE).sendFile('index.html', { root: deps.webDir });
   });
 
+  // Last stop. A client error raised outside the API (a malformed URL
+  // escape, a bad static path) keeps its 4xx; anything else is a bare 500.
+  // Never a stack trace or an internal message in a response.
   const onError: ErrorRequestHandler = (err, req, res, next) => {
     if (res.headersSent) {
       next(err);
       return;
     }
+    const status = (err as { status?: number; statusCode?: number }).status ?? (err as { statusCode?: number }).statusCode;
+    if (typeof status === 'number' && status >= 400 && status < 500) {
+      res.status(status).set('Cache-Control', NO_STORE).json({ error: 'bad_request', message: 'Bad request.' });
+      return;
+    }
     console.error(`[error] ${req.method} ${req.path}:`, err);
-    res.status(500).set('Cache-Control', NO_STORE).json({ error: 'internal_error' });
+    res.status(500).set('Cache-Control', NO_STORE).json({ error: 'internal_error', message: 'Something went wrong on the server.' });
   };
   app.use(onError);
 

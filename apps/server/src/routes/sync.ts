@@ -5,9 +5,10 @@ import type { Request, RequestHandler, Response, Router } from 'express';
 import type { ApplicationChanged, EditOp, FieldEdit, SaveFieldsResponse } from '../../../../shared/api.ts';
 import { istTime } from '../../../../shared/time.ts';
 import type { Db } from '../services/db-types.ts';
+import { isUuid } from '../services/ids.ts';
 import type { SessionCtx } from '../services/sandbox.ts';
 import { ServiceError } from '../services/sandbox.ts';
-import { devicesView, heartbeat, parseEdits, parseHeartbeat, resolveConflict, saveEdits, MAX_EDITS_PER_SYNC, type IncomingEdit } from '../services/sync.ts';
+import { devicesView, heartbeat, isVersion, parseEdits, parseHeartbeat, resolveConflict, saveEdits, MAX_EDITS_PER_SYNC, type IncomingEdit } from '../services/sync.ts';
 import type { Notify } from './api.ts';
 
 /** Up to 500 edits (the client also splits batches at 256 KB). */
@@ -66,7 +67,7 @@ export function syncRoutes(
       id: randomUUID(),
       field: String(e?.field ?? ''),
       value: typeof e?.value === 'string' ? e.value : '',
-      baseVersion: Number.isInteger(e?.baseVersion) ? e.baseVersion : 0,
+      baseVersion: isVersion(e?.baseVersion) ? Math.max(0, e.baseVersion) : 0,
       madeAt: now().getTime(),
       offline: false,
     }));
@@ -83,7 +84,9 @@ export function syncRoutes(
   r.post('/application/conflicts/:id/resolve', d.requireSession, json, async (req, res) => {
     const c = ctxOf(res);
     const at = now();
-    const out = await resolveConflict(db, c, String(req.params.id).slice(0, 64), req.body, at);
+    const id = String(req.params.id);
+    if (!isUuid(id)) throw new ServiceError(404, 'not_found', 'No such conflict.');
+    const out = await resolveConflict(db, c, id, req.body, at);
     const payload: ApplicationChanged = {
       fields: out.changed,
       by: c.deviceLabel,

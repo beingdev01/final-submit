@@ -201,6 +201,56 @@ export function validateField(def: FieldDef, value: string): string | null {
   }
 }
 
+/** The longest value each kind can ever have once normalised (text kinds use maxLength). */
+const KIND_MAX: Partial<Record<FieldKind, number>> = {
+  aadhaar: 12,
+  mobile: 10,
+  pincode: 6,
+  percent: 6,
+  money: 9,
+  account: 18,
+  ifsc: 11,
+  date: 10,
+};
+
+// Control characters (tab, NUL, escapes...) are never part of a form value.
+// A textarea may hold line breaks.
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/;
+// eslint-disable-next-line no-control-regex
+const CONTROL_OR_NEWLINE = /[\u0000-\u001f\u007f]/;
+
+/**
+ * Server-side check for a value while it is still being typed (the edit log
+ * saves drafts): it must be a possible START of a valid value, so "1492" is
+ * fine in the Aadhaar field but "14a" or 13 digits are not. Full format and
+ * required checks run at Final Submit (validateField). Expects a normalised value.
+ */
+export function validateDraft(def: FieldDef, value: string): string | null {
+  const max = def.maxLength ?? KIND_MAX[def.kind];
+  if (max !== undefined && value.trim().length > max) return `At most ${max} characters.`;
+  if ((def.kind === 'textarea' ? CONTROL : CONTROL_OR_NEWLINE).test(value)) return 'Contains characters a form value cannot have.';
+  if (value === '') return null;
+  switch (def.kind) {
+    case 'aadhaar':
+    case 'mobile':
+    case 'pincode':
+    case 'money':
+    case 'account':
+      return /^\d+$/.test(value) ? null : 'Digits only.';
+    case 'percent':
+      return /^\d{1,3}(\.\d{0,2})?$/.test(value.trim()) ? null : 'Enter a number like 78.4.';
+    case 'ifsc':
+      return /^[A-Z0-9]+$/.test(value) ? null : 'Letters and digits only.';
+    case 'date':
+      return /^\d{4}-\d{2}-\d{2}$/.test(value) ? null : 'Use a date like 2006-03-14.';
+    case 'select':
+      return def.options?.includes(value) ? null : 'Choose one of the options.';
+    default:
+      return null;
+  }
+}
+
 /** YYYY-MM-DD that exists on the calendar (no 31 Feb), from 1900 up to today. */
 export function isRealDate(v: string, now: Date = new Date()): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);

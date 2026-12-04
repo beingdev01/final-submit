@@ -22,7 +22,9 @@ import {
   summarize,
 } from '../services/handoff.ts';
 import { isUuid } from '../services/ids.ts';
-import type { SessionCtx } from '../services/sandbox.ts';
+import { LIMITS } from '../services/rate-limit.ts';
+import { ServiceError, type SessionCtx } from '../services/sandbox.ts';
+import type { Limits } from './limits.ts';
 
 /** Push to the café tab(s) of one handoff; optionally drop their sockets after. */
 export type NotifyHandoff = (handoffId: string, event: string, payload: unknown, opts?: { disconnect?: boolean }) => void;
@@ -36,6 +38,7 @@ export interface HandoffRouteDeps {
   fail: (res: Response, status: number, error: string, message: string) => void;
   notifySandbox: NotifySandbox;
   notifyHandoff: NotifyHandoff;
+  limits: Limits;
 }
 
 function bearer(req: Request): string {
@@ -50,7 +53,9 @@ export function handoffRoutes(r: Router, d: HandoffRouteDeps): void {
 
   // --- Café PC (no login) ---------------------------------------------------
 
-  r.post('/cafe/handoffs', async (req, res) => {
+  // Each pairing is a live 6-digit code: a flood of them would fill the code
+  // space (and the 300-waiting cap) for every real café.
+  r.post('/cafe/handoffs', d.limits.perIp(LIMITS.pairCreate), async (req, res) => {
     const cafeName = normalizeCafeName(req.body?.cafeName);
     if (!cafeName) return d.fail(res, 400, 'bad_cafe_name', 'Enter the café name (2 to 40 characters).');
     const { token, code } = await createHandoff(db, secret, cafeName, now());
@@ -95,9 +100,26 @@ export function handoffRoutes(r: Router, d: HandoffRouteDeps): void {
     res.json(await listHandoffs(db, ctxOf(res).sandboxId, now()));
   });
 
+  // Wrong codes count per application (5, then a 2-minute lock) AND per
+  // network: one visitor with many sandboxes could otherwise spread guesses
+  // over all of them. A code that names a real pairing (right, expired or
+  // used) is not a guess and is given back.
   r.post('/handoffs/lookup', d.requireSession, async (req, res) => {
     const code = String(req.body?.code ?? '').replace(/\D/g, '');
-    res.json(await lookupCode(db, secret, ctxOf(res), code, now()));
+    const key = /^\d{6}$/.test(code) ? d.limits.ipKey(req) : null;
+    const hit = key ? await d.limits.take(res, LIMITS.pairWrong, key, `ip#${key.slice(0, 8)}`) : null;
+    if (hit && !hit.ok) return;
+    const giveBack = async () => {
+      if (key && hit) await d.limits.limiter.refund(LIMITS.pairWrong, key, hit.windowStart);
+    };
+    try {
+      const preview = await lookupCode(db, secret, ctxOf(res), code, now());
+      await giveBack();
+      res.json(preview);
+    } catch (err) {
+      if (err instanceof ServiceError && (err.code === 'code_expired' || err.code === 'code_used')) await giveBack();
+      throw err;
+    }
   });
 
   r.post('/handoffs/:id/approve', d.requireSession, async (req, res) => {

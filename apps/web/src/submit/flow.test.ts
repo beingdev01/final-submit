@@ -16,7 +16,10 @@ const receipt: Receipt = {
   intentId: 'x',
 };
 
-type PostScript = (intentId: string, store: LocalStore) => Promise<{ kind: 'answer'; result: SubmitResult } | { kind: 'unknown' }>;
+type PostScript = (
+  intentId: string,
+  store: LocalStore,
+) => Promise<{ kind: 'answer'; result: SubmitResult } | { kind: 'unknown' } | { kind: 'error'; status: number; message: string }>;
 
 function harness(opts: { post: PostScript; status?: (id: string) => Promise<AttemptStatus>; store?: LocalStore; epoch?: number }) {
   const store = opts.store ?? memoryStore();
@@ -156,6 +159,22 @@ describe('SubmitFlow (browser half of exactly-once)', () => {
     await h.flow.applyReceipt({ ...receipt, intentId: h.posts[0]! });
     await run;
     expect(h.flow.current).toMatchObject({ phase: 'reached', already: false });
+  });
+
+  it('rate limited (429): says so at once (no "Never arrived"); the attempt stays saved and the next try reuses its intentId', async () => {
+    let call = 0;
+    const h = harness({
+      post: async () =>
+        ++call === 1
+          ? { kind: 'error', status: 429, message: 'Too many Final Submit attempts for this application. Try again in 3 min.' }
+          : { kind: 'answer', result: { outcome: 'reached', receipt } },
+    });
+    await h.flow.submit(snap());
+    expect(h.flow.current).toEqual({ phase: 'idle', error: 'Too many Final Submit attempts for this application. Try again in 3 min. Nothing was processed.' });
+    expect(h.views.map((v) => v.phase)).toEqual(['sending', 'idle']);
+    await h.flow.submit(snap());
+    expect(h.flow.current.phase).toBe('reached');
+    expect(new Set(h.posts).size).toBe(1);
   });
 
   it('rejected: shows the reason and the step to fix', async () => {

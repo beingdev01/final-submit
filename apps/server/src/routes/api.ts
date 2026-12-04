@@ -10,7 +10,7 @@ import type {
   ServerRecord,
 } from '../../../../shared/api.ts';
 import { DEVICE_LABELS } from '../../../../shared/api.ts';
-import { DOCS, MAX_DOC_BYTES, type DocKind, type FormSnapshot } from '../../../../shared/form.ts';
+import { DOCS, MAX_DOC_BYTES, isFieldId, type DocKind, type FormSnapshot } from '../../../../shared/form.ts';
 import { istTime } from '../../../../shared/time.ts';
 import { parseCookies, serializeCookie } from '../cookies.ts';
 import {
@@ -34,8 +34,10 @@ import {
   verifyOtp,
   type SessionCtx,
 } from '../services/sandbox.ts';
+import { LIMITS } from '../services/rate-limit.ts';
 import { attemptStatus, consumeDrop, submitApplication } from '../services/submit.ts';
 import { handoffRoutes, type NotifyHandoff } from './handoff.ts';
+import { createLimits } from './limits.ts';
 import { photoRoutes } from './photo.ts';
 import { syncRoutes } from './sync.ts';
 
@@ -75,10 +77,22 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const isStringMap = (v: unknown): v is Record<string, string> =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every((x) => typeof x === 'string');
 
-function isSnapshot(v: unknown): v is FormSnapshot {
-  if (typeof v !== 'object' || v === null) return false;
+const MAX_SNAPSHOT_VALUE = 500;
+
+/** What is wrong with a submitted snapshot, or null. Unknown fields and
+ * documents are refused, not ignored: the client never sends any. */
+function snapshotProblem(v: unknown): string | null {
+  const shape = 'Expected { hash, snapshot: { fields, docs } } with string values.';
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
   const s = v as { fields?: unknown; docs?: unknown };
-  return isStringMap(s.fields) && isStringMap(s.docs);
+  if (!isStringMap(s.fields) || !isStringMap(s.docs)) return shape;
+  const unknownField = Object.keys(s.fields).find((k) => !isFieldId(k));
+  if (unknownField !== undefined) return `Unknown field "${unknownField.slice(0, 40)}".`;
+  const unknownDoc = Object.keys(s.docs).find((k) => !DOCS.some((d) => d.kind === k));
+  if (unknownDoc !== undefined) return `Unknown document "${unknownDoc.slice(0, 40)}".`;
+  if (Object.values(s.fields).some((x) => x.length > MAX_SNAPSHOT_VALUE)) return `A value is longer than ${MAX_SNAPSHOT_VALUE} characters.`;
+  if (Object.values(s.docs).some((x) => x !== '' && !/^[0-9a-f]{64}$/.test(x))) return 'A document fingerprint is not a SHA-256.';
+  return null;
 }
 
 // Demo drop simulations. A bare socket.destroy() is NOT enough: when a reused
@@ -126,6 +140,7 @@ export function createApiRouter(deps: ApiDeps): Router {
   const dropDelayMs = deps.dropDelayMs ?? 1200;
   const notifyHandoff: NotifyHandoff = deps.notifyHandoff ?? (() => {});
   const r = express.Router();
+  const limits = createLimits(db, sessionSecret, now, fail);
 
   r.use((_req, res, next) => {
     res.set('Cache-Control', NO_STORE);
@@ -153,13 +168,14 @@ export function createApiRouter(deps: ApiDeps): Router {
 
   // --- Sandbox + demo OTP login -------------------------------------------
 
-  r.post('/sandboxes', async (_req, res) => {
+  r.post('/sandboxes', limits.perIp(LIMITS.sandboxBurst, LIMITS.sandboxDay), async (_req, res) => {
+    await limits.limiter.prune(now());
     const sb = await createSandbox(db, now());
     const body: CreateSandboxResponse = { applicationNo: sb.applicationNo, maskedMobile: 'XXXXX X0001' };
     res.status(201).json(body);
   });
 
-  r.post('/auth/otp', async (req, res) => {
+  r.post('/auth/otp', limits.perIp(LIMITS.otp), async (req, res) => {
     const applicationNo = normalizeApplicationNo(String(req.body?.applicationNo ?? ''));
     if (!applicationNo) return fail(res, 400, 'bad_application_no', 'Enter an application number like FS-7K2M-9QXD.');
     const o = await issueOtp(db, sessionSecret, applicationNo, now());
@@ -171,7 +187,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     res.json(body);
   });
 
-  r.post('/auth/verify', async (req, res) => {
+  r.post('/auth/verify', limits.perIp(LIMITS.login), async (req, res) => {
     const applicationNo = normalizeApplicationNo(String(req.body?.applicationNo ?? ''));
     const otp = String(req.body?.otp ?? '').replace(/\D/g, '');
     const label = String(req.body?.deviceLabel ?? '') as DeviceLabel;
@@ -263,9 +279,22 @@ export function createApiRouter(deps: ApiDeps): Router {
     const intentId = req.get('Idempotency-Key') ?? '';
     if (!isUuid(intentId)) return fail(res, 400, 'bad_idempotency_key', 'Idempotency-Key must be a UUID.');
     const hash = String(req.body?.hash ?? '');
-    const snapshot = req.body?.snapshot as unknown;
-    if (!/^[0-9a-f]{64}$/.test(hash) || !isSnapshot(snapshot)) {
-      return fail(res, 400, 'bad_request', 'Expected { hash, snapshot: { fields, docs } } with string values.');
+    const raw = req.body?.snapshot as unknown;
+    const problem = /^[0-9a-f]{64}$/.test(hash) ? snapshotProblem(raw) : 'Expected { hash, snapshot } with a SHA-256 hash.';
+    if (problem) return fail(res, 400, 'bad_request', problem);
+    const snapshot = raw as FormSnapshot;
+
+    // A retry of an attempt the server already has is never limited: it must
+    // get its recorded answer. Only NEW attempts count, per application.
+    const known = await db.submitAttempt.findUnique({ where: { intentId }, select: { intentId: true } });
+    if (!known) {
+      const hit = await limits.take(res, LIMITS.submit, `sandbox:${c.sandboxId}`, `application ${c.applicationNo}`);
+      if (!hit.ok) {
+        if (hit.firstBlock) {
+          await audit(db, c.sandboxId, 'server', `Final Submit refused: more than ${LIMITS.submit.max} new attempts in 10 minutes (rate limit, nothing processed)`);
+        }
+        return;
+      }
     }
 
     if (deps.demoMode && (await consumeDrop(db, c.sandboxId, 'loseNextRequest'))) {
@@ -363,18 +392,26 @@ export function createApiRouter(deps: ApiDeps): Router {
     fail,
     notifySandbox: (sandboxId, event, payload) => deps.notify(sandboxId, event, payload),
     notifyHandoff,
+    limits,
   });
   photoRoutes(r, { db, now, requireSession, fail });
 
   r.use((_req, res) => fail(res, 404, 'not_found', 'Not found.'));
 
-  // Known service errors become clean JSON; body-parser errors keep their 4xx.
-  r.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+  // Known service errors become clean JSON; body-parser errors keep their
+  // 4xx with a plain message. Never a stack trace or an internal message.
+  r.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
     if (err instanceof ServiceError) return fail(res, err.status, err.code, err.message);
     const status = (err as { status?: number }).status;
     if (typeof status === 'number' && status >= 400 && status < 500) {
-      const type = (err as { type?: string }).type ?? 'bad_request';
-      return fail(res, status, type, status === 413 ? 'That is too large.' : 'Bad request.');
+      const type = (err as { type?: string }).type ?? '';
+      const upload = /^image\//i.test(req.headers['content-type'] ?? '');
+      if (status === 413) {
+        return fail(res, 413, 'too_large', upload ? `The file is too large: at most ${MAX_DOC_BYTES / 1024} KB.` : 'The request is too large.');
+      }
+      if (type === 'entity.parse.failed') return fail(res, 400, 'bad_json', 'The request body is not valid JSON.');
+      if (type === 'charset.unsupported' || type === 'encoding.unsupported') return fail(res, 415, 'unsupported_encoding', 'Send UTF-8 JSON.');
+      return fail(res, status, 'bad_request', 'Bad request.');
     }
     next(err);
   });
