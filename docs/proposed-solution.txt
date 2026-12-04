@@ -1,0 +1,9 @@
+Final Submit — live demo: https://final-submit.codescriet.dev
+
+The problem: at 11:40 pm, minutes before a scholarship deadline, a student taps Final Submit, the signal drops and the page spins. Tapping again risks a duplicate; waiting risks the deadline; nothing tells him which is true. The next morning a cyber café asks for his password and OTP to print the form.
+
+Final Submit is a scholarship form that tells the truth about every submission. Before sending, the browser saves an attempt id and a SHA-256 fingerprint of the form in IndexedDB and reuses that id on every retry. The server records each attempt in one database transaction, so a submission exists exactly once, with a receipt number from a database sequence. After a drop, any device asks the server and shows one of three outcomes: Reached, Never arrived, or Arrived but rejected.
+
+A café PC pairs with a 6-digit code and gets print-only access for 15 minutes, revocable from the phone; the server masks Aadhaar and bank numbers before sending, so they never reach that PC.
+
+Across devices, the form resumes at the exact step, field and half-done photo crop, works offline, syncs per field and asks when two devices disagree.
