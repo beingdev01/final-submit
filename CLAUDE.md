@@ -39,8 +39,14 @@ Never build, migrate or edit files in the live checkout while the app runs from 
 - The café view is an ALLOWLIST projection on the server (`apps/server/src/services/cafe-view.ts`). New fields stay hidden from cafés unless added there. `apps/server/test/handoff.test.ts` fails if any café response holds a 12-digit run or the full account/Aadhaar/mobile.
 - Café requests use a bearer token from that tab's sessionStorage, never a cookie. Every café request is checked on the server; socket pushes only make screens faster.
 - Every change on a student device goes to IndexedDB at once (`apps/web/src/lib/idb.ts`): outbox, screen state, crop. Budget 10 MB per application, outbox ≤ 500.
+- The browser may close the IndexedDB connection under a running page (site data cleared, eviction, a storage error, another tab upgrading). Every store call goes through `withDb`: a closed connection is reopened and the call retried once. Never cache an `IDBDatabase` yourself, and never fall back to memory in mid-page (it would hide drafts and intents). Reads that only speed things up (document previews) never block on IndexedDB: race it, then use the network.
 - The service worker (`apps/web/sw/sw.js`, stamped at build) never touches `/api`, `/socket.io` or `/healthz`, and never prompts for a reload while a Final Submit is in flight.
 - Encode JPEGs with `toDataURL` (see `apps/web/src/photo/image.ts`): Chrome's idle-time `toBlob` stalls after pointer input.
+
+## Login and device rules (do not break)
+- One browser is one device: `/auth/verify` with a session cookie for the same application reuses that device and ends the old login at once; a cookie for another application ends that login (unless its device reported unsent changes). Logins never heard from (no heartbeat, socket or disconnect) are left out of the device list after 2 min (`NEVER_OPENED_AFTER_MS`).
+- An OTP is used up by the login it creates for everyone else; the browser holding that login may present it again until the OTP expires and gets the same login back (`Session.otpHash/otpUntil`). So a page that fails after the server's yes never burns the OTP. `apps/server/test/login.test.ts`, `e2e/qa07-fixes.spec.ts`.
+- Nothing below a field may move after the user's own action has settled: the "not sent yet" line keeps its room once shown (`FieldInput.tsx`), or a click aimed at Next lands on nothing.
 
 ## Sync rules (do not break)
 - Field edits go to the server only as EditOps with ids made on the device (`POST /api/application/edits`, `apps/server/src/services/sync.ts`). A known id gets its first outcome back and is never applied twice. `PATCH /application/fields` is only a shim for tabs on an older build.

@@ -437,6 +437,10 @@ a:hover,
   visibility: hidden;
 }
 
+.field__pending--settled [data-text]::after {
+  content: attr(data-text);
+}
+
 .field__remote {
   color: var(--color-brand);
   font-weight: var(--weight-medium);

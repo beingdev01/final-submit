@@ -73,6 +73,7 @@ class Browser {
   async login(applicationNo: string, deviceLabel = 'Laptop'): Promise<MeResponse> {
     const r = await this.verify(applicationNo, await this.otp(applicationNo), deviceLabel);
     expect(r.status).toBe(200);
+    tick(1_000); // logins are listed in login order: never two in the same instant
     return r.body;
   }
   devices() {
@@ -141,6 +142,20 @@ d('login: an OTP is used up by the login it creates, except for the browser hold
     expect((await laptop.json<MeResponse>('GET', '/api/me')).body?.applicationNo).toBe(no);
   });
 
+  it('the replay window is the life of the OTP (from when it was sent), and a replay changes nothing about the device', async () => {
+    const no = await newApplication();
+    const laptop = new Browser();
+    const otp = await laptop.otp(no);
+    tick(OTP_TTL_MS - 2_000); // used just before it expires
+    const first = await laptop.verify(no, otp, 'Laptop');
+    expect(first.status).toBe(200);
+    const same = await laptop.verify(no, otp, 'Phone');
+    expect(same.status).toBe(200);
+    expect(same.body.device).toEqual(first.body.device); // still "Laptop": a replay is the same login
+    tick(3_000); // past the OTP's expiry, though the login is only 3 s old
+    expect((await laptop.verify(no, otp)).body.error).toBe('otp_expired');
+  });
+
   it('a wrong OTP, then a fresh one: logs in', async () => {
     const no = await newApplication();
     const laptop = new Browser();
@@ -205,6 +220,51 @@ d('login: one browser is one device', () => {
     await laptop.login(no, 'Laptop'); // again, no logout
     const seen = (await phone.devices()).body.devices.map((x) => x.label).sort();
     expect(seen).toEqual(['Laptop', 'Phone']);
+  });
+
+  it('a re-login on a device that had gone offline shows it present again, with nothing pending from before', async () => {
+    const no = await newApplication();
+    const laptop = new Browser();
+    const phone = new Browser();
+    const a = await laptop.login(no, 'Laptop');
+    await phone.login(no, 'Phone');
+    await phone.heartbeat();
+    // The laptop reported 2 waiting changes, then went silent.
+    await laptop.json('POST', '/api/devices/heartbeat', { pending: 2, pendingSince: clock.getTime(), note: null, screen: null, screenAt: null, sentAt: clock.getTime() });
+    tick(60_000);
+    await phone.heartbeat();
+    const before = (await phone.devices()).body.devices.find((x) => x.id === a.device.id)!;
+    expect(before.online).toBe(false);
+    await laptop.login(no, 'Laptop');
+    const after = (await phone.devices()).body.devices.find((x) => x.id === a.device.id)!;
+    expect(after).toMatchObject({ online: true, pending: null });
+  });
+
+  it('logging in to another application ends this browser\'s login to the first one, unless it had unsent changes there', async () => {
+    const a = await newApplication();
+    const b = await newApplication();
+    const laptop = new Browser();
+    const phone = new Browser();
+    await laptop.login(a, 'Laptop');
+    await laptop.heartbeat();
+    await phone.login(a, 'Phone');
+    await phone.heartbeat();
+    expect((await phone.devices()).body.devices.map((x) => x.label)).toEqual(['Laptop', 'Phone']);
+    await laptop.login(b, 'Laptop');
+    expect((await phone.devices()).body.devices.map((x) => x.label)).toEqual(['Phone']);
+    expect(await audits(a)).toContain('Logged out (this browser logged in to another application)');
+
+    // With changes it never sent, the first application keeps it listed (its devices warn about them).
+    const c = await newApplication();
+    const d2 = await newApplication();
+    const tablet = new Browser();
+    const phone2 = new Browser();
+    await tablet.login(c, 'Tablet');
+    await tablet.json('POST', '/api/devices/heartbeat', { pending: 3, pendingSince: clock.getTime(), note: null, screen: null, screenAt: null, sentAt: clock.getTime() });
+    await phone2.login(c, 'Phone');
+    await phone2.heartbeat();
+    await tablet.login(d2, 'Tablet');
+    expect((await phone2.devices()).body.devices.map((x) => x.label)).toEqual(['Tablet', 'Phone']);
   });
 
   it('logging out ends the login; the next login on that browser is listed once', async () => {

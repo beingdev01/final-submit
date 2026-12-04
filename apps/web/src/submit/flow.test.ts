@@ -115,7 +115,9 @@ describe('SubmitFlow (browser half of exactly-once)', () => {
     const store = memoryStore();
     const first = harness({ store, post: async () => new Promise(() => {}) }); // tab dies mid-request
     void first.flow.submit(snap());
-    await new Promise((r) => setTimeout(r, 10));
+    // The tab dies once the intent is on the device (the request is on its way).
+    // Polled, not a fixed sleep: under load the hash can take longer than 10 ms.
+    while ((await store.intentsFor('FS-TEST-0001')).length === 0) await new Promise((r) => setTimeout(r, 5));
     first.flow.dispose();
     const second = harness({
       store,

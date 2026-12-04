@@ -201,8 +201,10 @@ export function createApiRouter(deps: ApiDeps): Router {
       deviceLabel: label,
       userAgent: req.get('user-agent') ?? '',
       now: now(),
-      current: held ? { token, sessionId: held.sessionId, sandboxId: held.sandboxId } : null,
+      current: held ? { token, ctx: held } : null,
     });
+    // This browser's login to another application ended: its devices list it no more.
+    if (s.endedElsewhere) deps.notify(s.endedElsewhere, 'devices:changed', {});
     res.setHeader(
       'Set-Cookie',
       serializeCookie(SESSION_COOKIE, s.token, { maxAgeSec: SESSION_TTL_MS / 1000, secure: deps.secureCookies }),

@@ -84,10 +84,12 @@ model Session {
   deviceId  String
   createdAt DateTime @default(now())
   expiresAt DateTime
-  /// HMAC of the OTP that created this login. The same browser presenting the
-  /// same OTP again (its page failed after the server said yes) gets this
-  /// login back instead of "expired"; nobody else can use that OTP.
+  /// HMAC of the OTP that created this login, and when that OTP expires. The
+  /// browser holding this login may present the same OTP again until then (its
+  /// page failed after the server said yes) and gets this login back instead
+  /// of "expired"; nobody else can use that OTP.
   otpHash   String?
+  otpUntil  DateTime?
 
   sandbox Sandbox @relation(fields: [sandboxId], references: [id], onDelete: Cascade)
   device  Device  @relation(fields: [deviceId], references: [id], onDelete: Cascade)

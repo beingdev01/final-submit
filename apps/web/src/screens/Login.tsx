@@ -47,9 +47,10 @@ export function Login({ initialApp, isNew, onLoggedIn }: {
     try {
       await onLoggedIn(me);
     } catch (err) {
-      // The server has logged this browser in; opening the application here
-      // failed. The same OTP logs this browser in again (it is not used up).
-      setError(`Logged in, but this page could not open the application (${(err as Error).message.replace(/\.$/, '')}). Press Log in again: the same OTP still works here.`);
+      // The server has logged this browser in (its cookie is set); opening the
+      // application here failed. The same OTP logs this browser in again until
+      // it expires (the server keeps it for this login only).
+      setError(`Logged in, but this page could not open the application (${(err as Error).message.replace(/\.$/, '')}). Press Log in again: this OTP still works on this device until it expires.`);
       setBusy(false);
     }
   }

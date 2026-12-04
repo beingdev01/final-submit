@@ -16,7 +16,6 @@ function token(name: string): string {
 
 /** How long a preview waits on this device's copy before asking the server. */
 const LOCAL_WAIT_MS = 800;
-const after = (ms: number) => new Promise<undefined>((r) => setTimeout(() => r(undefined), ms));
 
 /** A document image as an object URL: from this device's copy when it has
  * one (so previews open offline), else from the server (then kept here).
@@ -32,6 +31,8 @@ function useDocUrl(applicationNo: string, kind: DocKind, meta: DocMeta | null, o
     if (!sha) return;
     let live = true;
     let url: string | null = null;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const after = (ms: number) => new Promise<undefined>((r) => timers.push(setTimeout(() => r(undefined), ms)));
     void (async () => {
       const read = localStore()
         .then((s) => s.getDoc(applicationNo, kind, sha))
@@ -40,7 +41,15 @@ function useDocUrl(applicationNo: string, kind: DocKind, meta: DocMeta | null, o
       if (!blob && navigator.onLine) {
         blob = (await fetchBlob(`/api/application/documents/${kind}?v=${sha.slice(0, 12)}`)) ?? undefined;
         const got = blob;
-        if (got) void localStore().then((s) => s.putDoc({ applicationNo, kind, sha256: sha, blob: got })).catch(() => {});
+        // Keep a copy, in the background, once the read has settled: only if
+        // this device did not have it after all (a slow read is not a miss).
+        if (got) {
+          void read
+            .then(async (had) => {
+              if (!had) await (await localStore()).putDoc({ applicationNo, kind, sha256: sha, blob: got });
+            })
+            .catch(() => {});
+        }
       }
       // The server did not answer: this device's copy after all, if it turns up.
       blob ??= await Promise.race([read, after(5_000)]);
@@ -50,6 +59,7 @@ function useDocUrl(applicationNo: string, kind: DocKind, meta: DocMeta | null, o
     })();
     return () => {
       live = false;
+      for (const t of timers) clearTimeout(t);
       if (url) URL.revokeObjectURL(url);
     };
   }, [applicationNo, kind, sha, retry]);

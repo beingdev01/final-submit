@@ -542,7 +542,8 @@ function heardFrom(d: Pick<DeviceRow, 'createdAt' | 'lastSeenAt' | 'goneAt' | 'r
 export async function devicesView(db: DbOrTx, ctx: { sandboxId: string; deviceId: string }, now: Date): Promise<DevicesResponse> {
   const all: DeviceRow[] = await db.device.findMany({
     where: { sandboxId: ctx.sandboxId, sessions: { some: { expiresAt: { gt: now } } } },
-    orderBy: { createdAt: 'asc' },
+    // Login order; the id only settles a tie, so the order never flips between reads.
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
   const rows = all.filter((d) => d.id === ctx.deviceId || heardFrom(d) || now.getTime() - d.createdAt.getTime() < NEVER_OPENED_AFTER_MS);
   let resume: DevicesResponse['resume'] = null;

@@ -164,13 +164,14 @@ export interface NewSession {
   sandboxId: string;
   deviceId: string;
   deviceLabel: DeviceLabel;
+  /** The other application whose login on this browser ended (its devices are told). */
+  endedElsewhere?: string | null;
 }
 
 /** The login this browser already holds (its session cookie), if any. */
 export interface PresentedLogin {
   token: string;
-  sessionId: string;
-  sandboxId: string;
+  ctx: SessionCtx;
 }
 
 /**
@@ -182,9 +183,15 @@ export interface PresentedLogin {
  * header never lists the same browser twice.
  *
  * An OTP is used up by the login it creates, for everyone else. The browser
- * holding that login may present it again until the OTP would have expired
- * and gets the same login back: a login whose page failed after the server
- * said yes (or whose answer was lost) is not a used-up OTP.
+ * holding that login (its cookie arrived with the server's yes) may present
+ * it again until the OTP expires and gets the same login back: a page that
+ * failed after the server said yes does not use up the OTP. (If the yes itself
+ * never arrives, neither did the cookie: that browser requests a new OTP.)
+ *
+ * A login this browser held for ANOTHER application ends too (its cookie is
+ * replaced, so nobody can use it again), unless its device last reported
+ * changes it had not sent: then it stays listed there, so that application's
+ * other devices keep warning about them.
  */
 export async function verifyOtp(
   db: Db,
@@ -197,21 +204,16 @@ export async function verifyOtp(
     throw new ServiceError(404, 'unknown_application', 'No application with that number.');
   }
   const otpHash = hmac(secret, `${sb.id}:${args.otp}`);
-  const current = args.current && args.current.sandboxId === sb.id ? args.current : null;
-  const mine = current ? await db.session.findUnique({ where: { id: current.sessionId } }) : null;
-  if (
-    current &&
-    mine?.otpHash &&
-    mine.expiresAt > now &&
-    now.getTime() < mine.createdAt.getTime() + OTP_TTL_MS &&
-    safeEqualHex(mine.otpHash, otpHash)
-  ) {
-    await db.device.update({ where: { id: mine.deviceId }, data: { label: args.deviceLabel } });
-    return { token: current.token, sandboxId: sb.id, deviceId: mine.deviceId, deviceLabel: args.deviceLabel };
+  const held = args.current?.ctx ?? null;
+  const mine = held && held.sandboxId === sb.id ? held : null;
+  if (mine?.otpHash && mine.otpUntil && now < mine.otpUntil && safeEqualHex(mine.otpHash, otpHash)) {
+    // The same login again, exactly as it was (device and label unchanged).
+    return { token: args.current!.token, sandboxId: sb.id, deviceId: mine.deviceId, deviceLabel: mine.deviceLabel };
   }
   if (!sb.otpHash || !sb.otpExpiresAt || sb.otpExpiresAt < now) {
     throw new ServiceError(400, 'otp_expired', 'That OTP has expired. Request a new one.');
   }
+  const otpUntil = sb.otpExpiresAt;
   // Consume one attempt atomically BEFORE comparing, so parallel guesses
   // cannot all be checked against the same OTP.
   const claimed = await db.$queryRaw<{ otpHash: string; otpAttempts: number }[]>`
@@ -233,19 +235,34 @@ export async function verifyOtp(
   }
   // This browser is already one of this application's devices: stay that device.
   const again = mine ? mine.deviceId : null;
+  const elsewhere = held && held.sandboxId !== sb.id ? held : null;
   const deviceId = again ?? randomUUID();
   const token = newToken();
   const userAgent = args.userAgent.slice(0, 300);
+  let endedElsewhere: string | null = null;
   await db.$transaction(async (tx) => {
     await tx.sandbox.update({ where: { id: sb.id }, data: { otpHash: null, otpExpiresAt: null, otpAttempts: 0 } });
     if (again) {
-      await tx.device.update({ where: { id: again }, data: { label: args.deviceLabel, userAgent } });
+      // A fresh login on it: present now, nothing reported yet (its first
+      // heartbeat, at once, reports what is waiting). Its screen is kept.
+      await tx.device.update({
+        where: { id: again },
+        data: { label: args.deviceLabel, userAgent, lastSeenAt: now, goneAt: null, pendingCount: 0, pendingSince: null, pendingNote: null, reportedAt: null },
+      });
       // Its cookie is replaced by this login's, so nobody can present it again.
-      await tx.session.deleteMany({ where: { id: mine!.id } });
+      await tx.session.deleteMany({ where: { id: mine!.sessionId } });
     } else {
       await tx.device.create({
         data: { id: deviceId, sandboxId: sb.id, label: args.deviceLabel, userAgent, createdAt: now, lastSeenAt: now },
       });
+    }
+    if (elsewhere) {
+      const d = await tx.device.findUnique({ where: { id: elsewhere.deviceId }, select: { pendingCount: true } });
+      if (!d || d.pendingCount === 0) {
+        await tx.session.deleteMany({ where: { id: elsewhere.sessionId } });
+        await audit(tx, elsewhere.sandboxId, elsewhere.deviceLabel, 'Logged out (this browser logged in to another application)', undefined, now);
+        endedElsewhere = elsewhere.sandboxId;
+      }
     }
     await tx.session.create({
       data: {
@@ -255,11 +272,12 @@ export async function verifyOtp(
         createdAt: now,
         expiresAt: new Date(Math.min(now.getTime() + SESSION_TTL_MS, sb.expiresAt.getTime())),
         otpHash,
+        otpUntil,
       },
     });
     await audit(tx, sb.id, args.deviceLabel, again ? 'Logged in again with demo OTP (same device)' : 'Logged in with demo OTP', undefined, now);
   });
-  return { token, sandboxId: sb.id, deviceId, deviceLabel: args.deviceLabel };
+  return { token, sandboxId: sb.id, deviceId, deviceLabel: args.deviceLabel, endedElsewhere };
 }
 
 export interface SessionCtx {
@@ -269,6 +287,9 @@ export interface SessionCtx {
   applicationNo: string;
   deviceId: string;
   deviceLabel: DeviceLabel;
+  /** The OTP that created this login and when it expires (see verifyOtp). */
+  otpHash: string | null;
+  otpUntil: Date | null;
 }
 
 export async function lookupSession(db: Db, secret: string, token: string, now: Date): Promise<SessionCtx | null> {
@@ -285,6 +306,8 @@ export async function lookupSession(db: Db, secret: string, token: string, now: 
     applicationNo: s.sandbox.applicationNo,
     deviceId: s.deviceId,
     deviceLabel: s.device.label as DeviceLabel,
+    otpHash: s.otpHash,
+    otpUntil: s.otpUntil,
   };
 }
 

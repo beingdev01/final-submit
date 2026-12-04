@@ -321,10 +321,13 @@ export function memoryStore(): LocalStore {
 // page's life: a closed one is dropped and the next call opens a new one, and
 // a call that meets a closed connection is retried once on a fresh one (every
 // operation here is a plain put/get/delete, so running it again is harmless).
-// If IndexedDB cannot be opened at all any more, the page carries on with an
-// in-memory store (not durable, which the UI says), never stuck on an error.
+// If it cannot be opened again (storage broken, or another tab upgraded to a
+// newer version), the call fails with a plain message, as any storage error
+// does. It never switches to memory in mid-page: that would hide the drafts
+// and Final Submit intents already on the device. A page that could not open
+// IndexedDB at the start runs in memory from the start (and says so).
 
-/** IndexedDB could not be opened. */
+/** IndexedDB could not be opened again. */
 class StorageUnavailable extends Error {}
 
 let conn: Promise<IDBPDatabase<FsDb>> | null = null;
@@ -346,8 +349,9 @@ function connect(): Promise<IDBPDatabase<FsDb>> {
       }
       if (oldVersion < 3) db.createObjectStore('photoCrops', { keyPath: 'applicationNo' });
     },
-    // Another tab needs a newer version: let it upgrade (this tab's next call
-    // reopens, and falls back to memory if its version is now too old).
+    // Another tab needs a newer version: let it upgrade. This (older) page's
+    // next call reopens; if its version is now too old, that call fails and
+    // the update banner asks for a reload.
     blocking() {
       if (conn === p) conn = null;
       void p.then((db) => db.close());
@@ -373,7 +377,8 @@ async function getDb(): Promise<IDBPDatabase<FsDb>> {
   try {
     return await connect();
   } catch (err) {
-    throw new StorageUnavailable((err as Error)?.message ?? 'IndexedDB is not available.');
+    const why = (err as Error)?.message?.replace(/\.$/, '');
+    throw new StorageUnavailable(`This browser's storage could not be opened${why ? ` (${why})` : ''}. Reload the page.`);
   }
 }
 
@@ -395,51 +400,11 @@ async function withDb<T>(fn: (db: IDBPDatabase<FsDb>) => Promise<T>): Promise<T>
   }
 }
 
-/** IndexedDB while it can be opened; this page's memory once it cannot. */
-function resilientStore(): LocalStore {
-  const disk = idbStore();
-  let memory: LocalStore | null = null;
-  const pick = <K extends keyof LocalStore>(name: K) =>
-    (async (...args: unknown[]) => {
-      if (!memory) {
-        try {
-          return await (disk[name] as (...a: unknown[]) => Promise<unknown>)(...args);
-        } catch (err) {
-          if (!(err instanceof StorageUnavailable)) throw err;
-          memory = memoryStore();
-        }
-      }
-      return (memory[name] as (...a: unknown[]) => Promise<unknown>)(...args);
-    }) as LocalStore[K];
-  return {
-    get durable() {
-      return memory === null;
-    },
-    putIntent: pick('putIntent'),
-    intentsFor: pick('intentsFor'),
-    deleteIntent: pick('deleteIntent'),
-    putDraft: pick('putDraft'),
-    getDraft: pick('getDraft'),
-    deleteDraft: pick('deleteDraft'),
-    putSession: pick('putSession'),
-    getSession: pick('getSession'),
-    deleteSession: pick('deleteSession'),
-    putPhotoWorking: pick('putPhotoWorking'),
-    putPhotoCrop: pick('putPhotoCrop'),
-    getPhoto: pick('getPhoto'),
-    deletePhoto: pick('deletePhoto'),
-    putDoc: pick('putDoc'),
-    getDoc: pick('getDoc'),
-    usageFor: pick('usageFor'),
-    clearApplication: pick('clearApplication'),
-  };
-}
-
 let storePromise: Promise<LocalStore> | null = null;
 
 export function localStore(): Promise<LocalStore> {
   storePromise ??= connect().then(
-    () => resilientStore(),
+    () => idbStore(),
     () => memoryStore(),
   );
   return storePromise;

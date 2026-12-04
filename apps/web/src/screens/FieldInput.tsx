@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { displayValue, validateField, type FieldDef } from '../../../../shared/form.ts';
 import { Icon } from '../ui/Icon.tsx';
 
+const PENDING_TEXT = 'Saved on this device · not sent yet';
+
 export function FieldInput({ def, value, locked, wide = false, pending = false, remote, onChange }: {
   def: FieldDef;
   value: string;
@@ -89,7 +91,7 @@ export function FieldInput({ def, value, locked, wide = false, pending = false, 
       {pending && !locked && (
         <span className="field__pending">
           <Icon name="clock" size="sm" />
-          <span>Saved on this device · not sent yet</span>
+          <span>{PENDING_TEXT}</span>
         </span>
       )}
       {remote && !pending && (
@@ -101,9 +103,11 @@ export function FieldInput({ def, value, locked, wide = false, pending = false, 
         </span>
       )}
       {hadPending && !pending && !remote && !locked && (
+        // Same icon and (CSS-drawn, invisible) words, so exactly the same
+        // height, wrapped or not; not page text, so never read or matched.
         <span className="field__pending field__pending--settled" aria-hidden="true">
           <Icon name="clock" size="sm" />
-          {'\u00a0'}
+          <span data-text={PENDING_TEXT} />
         </span>
       )}
       {error && (
