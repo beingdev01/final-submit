@@ -37,3 +37,14 @@ describe('mergeApp', () => {
     expect(merged.documents.photo).toEqual(meta);
   });
 });
+
+describe('mergeFields (pushes and sync replies)', () => {
+  it('takes newer versions only', async () => {
+    const { mergeFields } = await import('./merge.ts');
+    const cur = { ...base, fields: { ...base.fields, ifsc: { value: 'DEMO0004812', version: 5 } } };
+    const out = mergeFields(cur, { ifsc: { value: 'OLD', version: 4 }, annualIncome: { value: '180000', version: 2 } });
+    expect(out.fields.ifsc).toEqual({ value: 'DEMO0004812', version: 5 });
+    expect(out.fields.annualIncome).toEqual({ value: '180000', version: 2 });
+    expect(mergeFields(cur, {})).toBe(cur);
+  });
+});

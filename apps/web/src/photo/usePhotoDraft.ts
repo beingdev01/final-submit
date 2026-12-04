@@ -3,7 +3,7 @@
 //   - sent to the server shortly after (another device restores the same box,
 //     zoom and size readout), and re-sent when the network comes back.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CropBox, CropReadout, PhotoDraftMeta } from '../../../../shared/api.ts';
 import { api } from '../lib/api.ts';
 import { localStore, type StoredPhoto } from '../lib/idb.ts';
@@ -45,6 +45,9 @@ const sameBox = (a: CropBox | null, b: CropBox | null) =>
 export function usePhotoDraft(c: Controller) {
   const app = c.state.app!;
   const { applicationNo, epoch } = app;
+  // A Resume from another device reloads the crop that device left on the server.
+  const { resumeTick } = c.state;
+  const { photoChanged } = c.actions;
   const [photo, setPhotoState] = useState<PhotoDraft | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -53,7 +56,7 @@ export function usePhotoDraft(c: Controller) {
   const ref = useRef<PhotoDraft | null>(null);
   const bitmap = useRef<{ sha: string; bmp: ImageBitmap } | null>(null);
   const finalBlob = useRef<Blob | null>(null);
-  const timers = useRef<{ server?: ReturnType<typeof setTimeout>; readout?: ReturnType<typeof setTimeout> }>({});
+  const timers = useRef<{ server?: ReturnType<typeof setTimeout>; readout?: ReturnType<typeof setTimeout>; retry?: ReturnType<typeof setTimeout> }>({});
   const writing = useRef<{ latest: PhotoDraft | null; running: boolean }>({ latest: null, running: false });
 
   /** IndexedDB, at once, coalesced: the last write is always the latest state.
@@ -110,8 +113,10 @@ export function usePhotoDraft(c: Controller) {
       ref.current = p;
       setPhotoState(p);
       if (p) writeLocal(p);
+      // The heartbeat reports a photo that has not reached the server yet.
+      photoChanged();
     },
-    [writeLocal],
+    [writeLocal, photoChanged],
   );
 
   const bitmapFor = useCallback(async (p: PhotoDraft) => {
@@ -126,6 +131,8 @@ export function usePhotoDraft(c: Controller) {
    * during a run asks for one more pass), so a slow upload is never sent
    * twice and never lands after the crop it belongs to. */
   const syncing = useRef<{ run: Promise<void> | null; again: boolean }>({ run: null, again: false });
+  /** The retry timer calls the latest syncServer through this. */
+  const syncServerRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const syncOnce = useCallback(async () => {
     const p = ref.current;
     if (!p || !navigator.onLine) return;
@@ -156,11 +163,21 @@ export function usePhotoDraft(c: Controller) {
         s.again = false;
         await syncOnce();
       } while (s.again);
+      // Still not on the server while the browser says online (a flaky or
+      // stalled connection): try again in a few seconds.
+      const p = ref.current;
+      clearTimeout(timers.current.retry);
+      if (p && (!p.workingSynced || !p.cropSynced) && navigator.onLine) {
+        timers.current.retry = setTimeout(() => void syncServerRef.current(), 5_000);
+      }
     })().finally(() => {
       s.run = null;
     });
     return s.run;
   }, [syncOnce]);
+  useLayoutEffect(() => {
+    syncServerRef.current = syncServer;
+  }, [syncServer]);
 
   const scheduleServer = useCallback(() => {
     clearTimeout(timers.current.server);
@@ -247,9 +264,10 @@ export function usePhotoDraft(c: Controller) {
     return () => {
       live = false;
     };
-    // Load once per application take; later changes come from this hook itself.
+    // Load once per application take (and again on a Resume from another
+    // device); later changes come from this hook itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [applicationNo, epoch]);
+  }, [applicationNo, epoch, resumeTick]);
 
   // Back online: send what is waiting.
   useEffect(() => {
@@ -263,6 +281,7 @@ export function usePhotoDraft(c: Controller) {
       const t = timers.current;
       clearTimeout(t.server);
       clearTimeout(t.readout);
+      clearTimeout(t.retry);
     },
     [],
   );

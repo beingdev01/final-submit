@@ -1,8 +1,9 @@
 // Everything this device knows, in IndexedDB, in layers:
 //
 //   intents   Final Submit attempts, written BEFORE the request leaves
-//   drafts    the outbox (edits the server has not acknowledged) plus screen
-//             state: step, focused field, open preview, open panel
+//   drafts    the outbox (an ordered log of edits the server has not
+//             acknowledged, at most 500) plus screen state: step, focused
+//             field and caret, open preview, open panel
 //   session   the last server copy (who is logged in, the application), so the
 //             app can open with no network at all
 //   photos    the photo being cropped: the working copy (written when it changes)
@@ -12,11 +13,12 @@
 // Budget: at most 10 MB per application. The outbox holds at most 500 edits.
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { ApplicationDto, CropBox, CropReadout, MeResponse } from '../../../../shared/api.ts';
+import type { ApplicationDto, CropBox, CropReadout, EditOp, MeResponse, ScreenSnapshot } from '../../../../shared/api.ts';
 import type { DocKind, FormSnapshot } from '../../../../shared/form.ts';
+import { OUTBOX_CAP, fromLegacy } from '../state/outbox.ts';
 
 export const APP_BUDGET_BYTES = 10 * 1024 * 1024;
-export const OUTBOX_CAP = 500;
+export { OUTBOX_CAP };
 
 /** A Final Submit attempt, written BEFORE the request leaves the device. */
 export interface StoredIntent {
@@ -30,27 +32,34 @@ export interface StoredIntent {
   outcome?: string;
 }
 
-/** Where the student was, restored after a crash, a closed tab or a reboot. */
-export interface ScreenState {
-  step: number;
-  /** Field id of the last focused input (scroll goes to it, not to a pixel). */
-  focus: string | null;
-  /** Document whose large preview is open. */
-  preview: DocKind | null;
-  /** An open working panel (the photo crop editor). */
-  panel: 'crop' | null;
-}
-
-export type Outbox = Record<string, { value: string; baseVersion: number }>;
+/** Where the student was, restored after a crash, a closed tab or a reboot,
+ * and reported to the student's other devices for the resume card. */
+export type ScreenState = ScreenSnapshot;
 
 /** Edits not yet acknowledged by the server, plus where the user was. */
 export interface StoredDraft {
   applicationNo: string;
   epoch: number;
-  pending: Outbox;
+  /** The outbox, oldest first. */
+  ops: EditOp[];
   step: number;
   screen?: ScreenState;
+  /** When the screen state last changed on this device. */
+  screenAt?: number;
+  /** The newest resume offer from another device that was answered here. */
+  resumeSeenAt?: number;
   updatedAt: number;
+}
+
+/** What an M2 build stored: one entry per field instead of a log. */
+type LegacyDraft = Omit<StoredDraft, 'ops'> & { ops?: EditOp[]; pending?: Record<string, { value: string; baseVersion: number }> };
+
+function upgradeDraft(d: LegacyDraft | undefined): StoredDraft | undefined {
+  if (!d) return undefined;
+  if (Array.isArray(d.ops)) return d as StoredDraft;
+  const { pending, ...rest } = d;
+  // An M2 draft's screen state is as old as its last write.
+  return { ...rest, ops: fromLegacy(pending ?? {}, d.updatedAt, () => crypto.randomUUID()), screenAt: d.screen ? d.updatedAt : undefined };
 }
 
 export interface StoredSession {
@@ -148,7 +157,7 @@ function joinPhoto(w: StoredPhotoWorking, c: StoredPhotoCrop | undefined): Store
 const jsonBytes = (v: unknown) => new Blob([JSON.stringify(v ?? null)]).size;
 
 function checkOutbox(d: StoredDraft): void {
-  if (Object.keys(d.pending).length > OUTBOX_CAP) {
+  if (d.ops.length > OUTBOX_CAP) {
     throw new BudgetError(`More than ${OUTBOX_CAP} unsent edits are kept on this device. Reconnect to send them.`);
   }
 }
@@ -167,7 +176,7 @@ function idbStore(db: IDBPDatabase<FsDb>): LocalStore {
       checkOutbox(d);
       await db.put('drafts', d);
     },
-    getDraft: (applicationNo) => db.get('drafts', applicationNo),
+    getDraft: async (applicationNo) => upgradeDraft((await db.get('drafts', applicationNo)) as LegacyDraft | undefined),
     async deleteDraft(applicationNo) {
       await db.delete('drafts', applicationNo);
     },
@@ -257,7 +266,7 @@ export function memoryStore(): LocalStore {
       drafts.set(d.applicationNo, structuredClone(d));
     },
     async getDraft(no) {
-      return drafts.get(no);
+      return upgradeDraft(drafts.get(no));
     },
     async deleteDraft(no) {
       drafts.delete(no);

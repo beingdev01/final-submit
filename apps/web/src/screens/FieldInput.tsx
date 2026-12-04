@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { displayValue, validateField, type FieldDef } from '../../../../shared/form.ts';
 
-export function FieldInput({ def, value, locked, pending = false, onChange }: {
+export function FieldInput({ def, value, locked, pending = false, remote, onChange }: {
   def: FieldDef;
   value: string;
   locked: boolean;
   /** Saved on this device, not yet acknowledged by the server. */
   pending?: boolean;
+  /** Another device changed this field while this one was open. */
+  remote?: { by: string; at: string };
   onChange: (v: string) => void;
 }) {
   const [touched, setTouched] = useState(false);
@@ -75,6 +77,11 @@ export function FieldInput({ def, value, locked, pending = false, onChange }: {
         </span>
       )}
       {pending && !locked && <span className="field__pending">Saved on this device · not sent yet</span>}
+      {remote && !pending && (
+        <span className="field__remote" data-testid="remote-note">
+          Changed on {remote.by} at {remote.at}
+        </span>
+      )}
       {error && (
         <span className="field__error" id={errId} role="alert">
           {error}

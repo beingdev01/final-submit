@@ -203,12 +203,14 @@ function draftValue(page: Page, field: string): Promise<string | null> {
       r.onsuccess = () => resolve(r.result);
       r.onerror = () => reject(r.error);
     });
-    const rows = await new Promise<{ pending: Record<string, { value: string }> }[]>((resolve) => {
+    // M2b: the outbox is an ordered log of edit ops; the newest op of a field is its unsent value.
+    const rows = await new Promise<{ ops: { field: string; value: string }[] }[]>((resolve) => {
       const q = db.transaction('drafts').objectStore('drafts').getAll();
-      q.onsuccess = () => resolve(q.result as { pending: Record<string, { value: string }> }[]);
+      q.onsuccess = () => resolve(q.result as { ops: { field: string; value: string }[] }[]);
     });
     db.close();
-    return rows[0]?.pending[f]?.value ?? null;
+    const ops = (rows[0]?.ops ?? []).filter((o) => o.field === f);
+    return ops.length ? ops[ops.length - 1]!.value : null;
   }, field);
 }
 

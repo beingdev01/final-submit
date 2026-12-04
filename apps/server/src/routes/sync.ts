@@ -30,7 +30,7 @@ export function syncRoutes(
     const at = now();
     const out = await saveEdits(db, c, epoch, ops, at);
     if (Object.keys(out.changed).length > 0 || out.conflictsChanged) {
-      const payload: ApplicationChanged = { fields: out.changed, by: c.deviceLabel, at: istTime(at), conflicts: out.response.conflicts };
+      const payload: ApplicationChanged = { fields: out.changed, by: c.deviceLabel, byDeviceId: c.deviceId, at: istTime(at), conflicts: out.response.conflicts };
       d.notify(c.sandboxId, 'application:changed', payload, except(req));
     }
     return out.response;
@@ -66,7 +66,7 @@ export function syncRoutes(
     const c = ctxOf(res);
     const at = now();
     const out = await resolveConflict(db, c, String(req.params.id).slice(0, 64), req.body, at);
-    const payload: ApplicationChanged = { fields: out.changed, by: c.deviceLabel, at: istTime(at), conflicts: out.response.conflicts };
+    const payload: ApplicationChanged = { fields: out.changed, by: c.deviceLabel, byDeviceId: c.deviceId, at: istTime(at), conflicts: out.response.conflicts };
     d.notify(c.sandboxId, 'application:changed', payload, except(req));
     res.json(out.response);
   });

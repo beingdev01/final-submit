@@ -20,6 +20,31 @@ export class NetworkError extends Error {
   }
 }
 
+/**
+ * Demo mode, this device only: edits and uploads time out while the small
+ * heartbeat still gets through, as on a flaky connection where big requests
+ * fail first. Lets the "Laptop reported 3 unsynced changes" banner be shown
+ * on camera. Labelled as a simulation in the demo panel; kept for this tab.
+ */
+export const simulation = {
+  get stallUploads(): boolean {
+    try {
+      return sessionStorage.getItem('fs-stall') === '1';
+    } catch {
+      return false;
+    }
+  },
+  set stallUploads(on: boolean) {
+    try {
+      if (on) sessionStorage.setItem('fs-stall', '1');
+      else sessionStorage.removeItem('fs-stall');
+    } catch {
+      // No storage: the switch simply does nothing.
+    }
+  },
+};
+const STALLABLE = [/^\/api\/application\/edits$/, /^\/api\/application\/fields$/, /^\/api\/application\/photo\//, /^\/api\/application\/documents\//];
+
 export interface RequestOptions {
   timeoutMs?: number;
   headers?: Record<string, string>;
@@ -43,6 +68,10 @@ export interface Reply {
 export async function call(method: string, url: string, body?: unknown, o: RequestOptions = {}): Promise<Reply> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     throw new NetworkError('offline', 'You are offline.');
+  }
+  if (method !== 'GET' && typeof sessionStorage !== 'undefined' && simulation.stallUploads && STALLABLE.some((r) => r.test(url.split('?')[0]!))) {
+    await new Promise((r) => setTimeout(r, 1500));
+    throw new NetworkError('timeout', 'The upload did not get through (simulated flaky network).');
   }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), o.timeoutMs ?? 12_000);

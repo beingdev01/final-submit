@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DemoState, ServerRecord } from '../../../../shared/api.ts';
-import { api } from '../lib/api.ts';
+import { api, simulation } from '../lib/api.ts';
 import { APP_BUDGET_BYTES, OUTBOX_CAP, localStore } from '../lib/idb.ts';
 import { kb } from '../photo/fit.ts';
 import type { Controller } from '../state/controller.ts';
@@ -46,8 +46,8 @@ function DevicePanel({ c, open }: { c: Controller; open: boolean }) {
         </div>
         <div>
           <dt>Outbox (edits not yet on the server)</dt>
-          <dd>
-            {Object.keys(pending).length} of {OUTBOX_CAP} max
+          <dd data-testid="outbox-size">
+            {c.state.outbox} of {OUTBOX_CAP} max ({Object.keys(pending).length} {Object.keys(pending).length === 1 ? 'field' : 'fields'})
           </dd>
         </div>
         {info && (
@@ -93,6 +93,7 @@ export function DemoPanel({ c, tick, onReset }: { c: Controller; tick: number; o
   const toggles = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [stall, setStall] = useState(() => simulation.stallUploads);
 
   const load = useCallback(() => {
     const seen = toggles.current;
@@ -171,6 +172,28 @@ export function DemoPanel({ c, tick, onReset }: { c: Controller; tick: number; o
             <span>
               Lose my next request before it arrives
               <span className="field__hint">The request is dropped before the app processes it.</span>
+            </span>
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={stall}
+              onChange={(e) => {
+                simulation.stallUploads = e.target.checked;
+                setStall(e.target.checked);
+                if (!e.target.checked) {
+                  void c.actions.flush();
+                  c.actions.photoChanged();
+                }
+              }}
+              data-testid="stall-uploads"
+            />
+            <span>
+              Stall uploads from this device only
+              <span className="field__hint">
+                Edits and photo uploads time out; the small heartbeat still gets through, so your other devices see how many
+                changes are waiting here.
+              </span>
             </span>
           </label>
         </fieldset>

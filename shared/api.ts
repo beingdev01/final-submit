@@ -302,6 +302,8 @@ export interface ApplicationChanged {
   /** Field states that changed, with who changed them. */
   fields: Record<string, FieldState>;
   by: string;
+  /** The device that made the change (it may get this push too, e.g. right after reconnecting). */
+  byDeviceId: string;
   at: IstTime;
   conflicts: ConflictDto[];
 }

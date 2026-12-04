@@ -8,8 +8,15 @@ import { ReceiptCard, SubmitPanel } from '../submit/SubmitPanel.tsx';
 import { DocumentsStep } from './DocumentsStep.tsx';
 import { FieldInput } from './FieldInput.tsx';
 import { ReviewStep } from './ReviewStep.tsx';
+import { ConflictPrompts, DeviceBanners, DevicesLine, Notice, ResumeCard } from './SyncBits.tsx';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Caret position in a text input or textarea (null for selects, dates…). */
+function caretOf(t: EventTarget): number | null {
+  if (t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && t.type === 'text')) return t.selectionStart;
+  return null;
+}
 
 function SaveStatus({ c }: { c: Controller }) {
   const { save, pending, online, app } = c.state;
@@ -27,8 +34,16 @@ function SaveStatus({ c }: { c: Controller }) {
     return <span className="status-pill status-pill--warn">{save.message ?? 'Not saved yet'}</span>;
   }
   if (unsaved > 0) return <span className="status-pill">{plural(unsaved, 'change', 'changes')} pending…</span>;
-  if (save.synced && save.at) return <span className="status-pill">Synced {plural(save.synced, 'change', 'changes')} at {save.at}</span>;
-  return <span className="status-pill">{save.at ? `Saved to server at ${save.at}` : 'All changes saved'}</span>;
+  const held = save.held ? ` · ${save.held} ${save.held === 1 ? 'needs' : 'need'} your choice` : '';
+  if (save.synced && save.at) {
+    return (
+      <span className="status-pill" data-testid="synced">
+        Synced {plural(save.synced, 'change', 'changes')} at {save.at}
+        {held}
+      </span>
+    );
+  }
+  return <span className="status-pill">{save.at ? `Saved to server at ${save.at}${held}` : 'All changes saved'}</span>;
 }
 
 function DeviceStamp({ c }: { c: Controller }) {
@@ -60,18 +75,27 @@ export function Apply({ c, step }: { c: Controller; step: StepNo }) {
     if (performance.getEntriesByName('fs-form-painted').length === 0) performance.mark('fs-form-painted');
   }, []);
 
-  // After a restore: put the cursor back in the field the student was in, and
-  // scroll to that FIELD (screens differ, so never to a saved pixel offset).
+  // After a restore or a resume: put the cursor back in the field the student
+  // was in, at the same character, and scroll to that FIELD (screens differ,
+  // so never to a saved pixel offset).
   const restoreFocus = state.restoreFocus;
+  const screenStep = state.screen.step;
   useEffect(() => {
     if (!restoreFocus) return;
-    const el = document.getElementById(`f-${restoreFocus}`);
-    if (el) {
-      el.focus({ preventScroll: true });
-      el.scrollIntoView({ block: 'center' });
+    const el = document.getElementById(`f-${restoreFocus.field}`);
+    if (!el) {
+      // The URL has not caught up with the restored step yet: wait for it.
+      if (screenStep === step) actions.restoreDone();
+      return;
     }
+    el.focus({ preventScroll: true });
+    const caret = restoreFocus.caret;
+    if (caret !== null && (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type === 'text'))) {
+      el.setSelectionRange(caret, caret);
+    }
+    el.scrollIntoView({ block: 'center' });
     actions.restoreDone();
-  }, [restoreFocus, actions]);
+  }, [restoreFocus, actions, step, screenStep]);
 
   // Keep this device's screen state current: the step and the focused field.
   useEffect(() => {
@@ -104,6 +128,7 @@ export function Apply({ c, step }: { c: Controller; step: StepNo }) {
           <span className="muted" title="Live updates from your other devices">
             {state.live === 'live' ? 'Live' : state.live === 'polling' ? 'Live updates: polling' : ''}
           </span>
+          <DevicesLine c={c} />
         </div>
       </header>
 
@@ -121,6 +146,10 @@ export function Apply({ c, step }: { c: Controller; step: StepNo }) {
       )}
       <main className="page page--wide">
         {locked && receipt && step !== 6 && <ReceiptCard receipt={receipt} already myDevice={me.device.label} />}
+        <Notice c={c} />
+        <ResumeCard c={c} />
+        <ConflictPrompts c={c} step={step} />
+        <DeviceBanners c={c} />
 
         <nav aria-label="Steps" className="steps">
           <ol>
@@ -147,7 +176,12 @@ export function Apply({ c, step }: { c: Controller; step: StepNo }) {
           className="card"
           onFocus={(e) => {
             const id = (e.target as HTMLElement).id;
-            if (id.startsWith('f-')) actions.setFocus(id.slice(2));
+            if (id.startsWith('f-')) actions.setFocus(id.slice(2), caretOf(e.target));
+          }}
+          onSelect={(e) => {
+            // Caret moves too, so a resume puts the cursor at the same character.
+            const id = (e.target as HTMLElement).id;
+            if (id.startsWith('f-')) actions.setFocus(id.slice(2), caretOf(e.target));
           }}
         >
           <h1 className="step-title">
@@ -163,6 +197,7 @@ export function Apply({ c, step }: { c: Controller; step: StepNo }) {
                   value={val(f.id)}
                   locked={locked}
                   pending={f.id in state.pending}
+                  remote={state.remote[f.id]}
                   onChange={(v) => actions.editField(f.id, v)}
                 />
               ))}

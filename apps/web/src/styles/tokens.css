@@ -28,6 +28,10 @@
   --color-crop-shade: rgb(0 0 0 / 0.5);
   --color-crop-line: #ffffff;
   --color-pending: #6d28d9;
+  /* M2b sync: a value another device just changed, and the conflict prompt. */
+  --color-remote: #1d4ed8;
+  --color-remote-bg: #eff6ff;
+  --color-remote-border: #93c5fd;
 
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
