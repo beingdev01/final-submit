@@ -7,7 +7,8 @@
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 
-const QA = '.muse/qa/round04';
+// QA_DIR (e.g. a later round's regression run) keeps this round's screenshots as they were.
+const QA = process.env.QA_DIR ? `${process.env.QA_DIR}/m3` : '.muse/qa/round04';
 mkdirSync(QA, { recursive: true });
 const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:5091';
 /** A4 at 96 dpi inside 10 mm margins: 190 × 277 mm. */

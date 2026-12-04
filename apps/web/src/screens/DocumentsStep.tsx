@@ -227,7 +227,7 @@ export function DocumentsStep({ c, locked }: { c: Controller; locked: boolean })
               )}
               {!locked && !working && (
                 <div className="doc__actions">
-                  <label className={`btn btn--small${!meta && !photo.photo ? ' btn--primary' : ''}`}>
+                  <label className={`btn btn--small${!meta && !(isPhoto && photo.photo) ? ' btn--primary' : ''}`}>
                     <Icon name="upload" size="sm" />
                     {isPhoto ? (meta ? 'Choose another photo' : 'Choose photo') : meta ? 'Replace' : 'Choose image'}
                     <input

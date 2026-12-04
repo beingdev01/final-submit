@@ -1,5 +1,7 @@
-/* Final Submit: styles. Every colour, size, radius and duration comes from
-   tokens.css. Sections:
+/* Final Submit: styles. Every colour, type size, spacing step, radius,
+   component size and duration comes from tokens.css; what stays here as a
+   literal is a 1-2 px optical nudge (icon alignment, outline offsets) or a
+   grid column minimum. Sections:
      1 base · 2 primitives · 3 buttons · 4 form controls · 5 masthead and app bar
      6 banners and alerts · 7 application shell and step rail · 8 form sheet
      9 documents and crop · 10 review summary · 11 outcomes and receipt
@@ -145,8 +147,13 @@ a:hover,
   gap: var(--space-2) var(--space-3);
 }
 
-.visually-hidden {
-  position: absolute !important;
+/* Hidden on screen, still read by screen readers. .label-collapse (the
+   "Log out" words) and .rail__text (step titles) are hidden only on phones:
+   the 600px query below shows them again. */
+.visually-hidden,
+.label-collapse,
+.rail__text {
+  position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
@@ -170,8 +177,8 @@ a:hover,
 }
 
 .icon--lg {
-  width: 28px;
-  height: 28px;
+  width: var(--icon-lg);
+  height: var(--icon-lg);
 }
 
 .card {
@@ -362,7 +369,7 @@ a:hover,
 
 .btn--big {
   width: 100%;
-  min-height: 56px;
+  min-height: var(--control-h-big);
   font-size: var(--text-lg);
 }
 
@@ -501,8 +508,8 @@ textarea.input {
 }
 
 .check input {
-  width: 22px;
-  height: 22px;
+  width: var(--check);
+  height: var(--check);
   margin: 1px 0 0;
   accent-color: var(--color-brand);
   cursor: pointer;
@@ -542,8 +549,8 @@ textarea.input {
 .brand__mark {
   display: none;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: var(--mark);
+  height: var(--mark);
   border-radius: var(--radius-control);
   background: var(--color-on-brand);
   color: var(--color-brand);
@@ -571,15 +578,6 @@ textarea.input {
   gap: var(--space-2);
 }
 
-/* Phones: "Log out" is an icon button; its words stay in the button's name. */
-.label-collapse {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 
 @media (min-width: 400px) {
   .brand__mark {
@@ -588,12 +586,14 @@ textarea.input {
 }
 
 @media (min-width: 600px) {
-  .label-collapse {
+  .label-collapse,
+  .rail__text {
     position: static;
     width: auto;
     height: auto;
     overflow: visible;
     clip-path: none;
+    white-space: normal;
   }
 }
 
@@ -658,7 +658,7 @@ textarea.input {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  min-height: 28px;
+  min-height: var(--chip-h);
   padding: 2px var(--space-3) 2px var(--space-2);
   border: var(--border-thin) solid var(--color-line);
   border-radius: var(--radius-pill);
@@ -670,10 +670,17 @@ textarea.input {
   white-space: nowrap;
 }
 
-/* Free text from the server can be long: let it wrap, as a box not a pill. */
-.chip--wrap {
-  white-space: normal;
-  border-radius: var(--radius-control);
+/* Free text (a save error from the server) is a sentence, never a chip. */
+.status-note {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  color: var(--color-warn);
+  font-weight: var(--weight-medium);
+}
+
+.status-note .icon {
+  margin-top: 1px;
 }
 
 .chip--ok {
@@ -722,8 +729,8 @@ textarea.input {
 
 .live::before {
   content: '';
-  width: 8px;
-  height: 8px;
+  width: var(--dot);
+  height: var(--dot);
   border-radius: 50%;
   background: currentColor;
 }
@@ -942,7 +949,7 @@ textarea.input {
   background: var(--color-line-strong);
 }
 
-.rail__item--complete:not(:last-child)::after {
+.rail__item--done:not(:last-child)::after {
   background: var(--color-ok);
 }
 
@@ -991,16 +998,16 @@ textarea.input {
   bottom: -5px;
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: var(--badge);
+  height: var(--badge);
   border-radius: 50%;
   border: var(--border-thick) solid var(--color-surface);
   color: var(--color-on-brand);
 }
 
 .rail__badge .icon {
-  width: 12px;
-  height: 12px;
+  width: var(--icon-xs);
+  height: var(--icon-xs);
   stroke-width: 3.5;
 }
 
@@ -1049,30 +1056,17 @@ textarea.input {
   color: var(--color-warn);
 }
 
-/* Phones: numbered dots only (each button's name still reads "3 Income &
-   Category 1 to do"); the step's title is the heading of the sheet below. */
-.rail__text {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
+/* Phones: numbered dots only (.rail__text is hidden by the shared rule near
+   the top; each button's name still reads "3 Income & Category 1 to do"). The
+   step's title is the heading of the sheet below. */
 
-/* Tablets: titles under the dots. */
+/* Tablets: titles under the dots; the to-do count is the dot's badge. */
 @media (min-width: 600px) {
   .rail__btn {
     width: 100%;
     padding-bottom: var(--space-1);
   }
   .rail__text {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
-    white-space: normal;
     text-align: center;
     font-size: var(--text-xs);
     line-height: var(--leading-tight);
@@ -1082,6 +1076,9 @@ textarea.input {
     font-weight: var(--weight-bold);
     color: var(--color-brand);
   }
+}
+
+@media (min-width: 600px) and (max-width: 1099px) {
   .rail__state {
     position: absolute;
     width: 1px;
@@ -1146,13 +1143,6 @@ textarea.input {
     text-align: left;
     font-size: var(--text-sm);
     padding: 0;
-  }
-  .rail__state {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
   }
 }
 
@@ -1371,8 +1361,8 @@ textarea.input {
 }
 
 .doc__empty .icon {
-  width: 32px;
-  height: 32px;
+  width: var(--icon-xl);
+  height: var(--icon-xl);
 }
 
 .doc__thumb {
@@ -1413,7 +1403,7 @@ textarea.input {
 .dialog {
   display: grid;
   gap: var(--space-3);
-  width: min(100%, 48rem);
+  width: min(100%, var(--measure-sheet));
   max-height: calc(100vh - 2 * var(--space-4));
   overflow: auto;
   padding: var(--space-4);
@@ -1751,8 +1741,8 @@ textarea.input {
 }
 
 .spinner {
-  width: 24px;
-  height: 24px;
+  width: var(--spinner);
+  height: var(--spinner);
   flex: none;
   border: 3px solid var(--color-brand-line);
   border-top-color: var(--color-brand);
@@ -1761,8 +1751,8 @@ textarea.input {
 }
 
 .spinner--sm {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
   border-width: 2px;
 }
 
@@ -1887,8 +1877,8 @@ textarea.input {
 
 .demo__summary::after {
   content: '';
-  width: 8px;
-  height: 8px;
+  width: var(--dot);
+  height: var(--dot);
   margin-left: auto;
   border-right: var(--border-thick) solid var(--color-ink-muted);
   border-bottom: var(--border-thick) solid var(--color-ink-muted);
@@ -2032,8 +2022,8 @@ textarea.input {
 .persona__avatar {
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  width: var(--avatar);
+  height: var(--avatar);
   border-radius: 50%;
   background: var(--color-brand-tint);
   color: var(--color-brand);
@@ -2212,8 +2202,8 @@ textarea.input {
 
 .qr {
   display: block;
-  width: 232px;
-  height: 232px;
+  width: var(--qr);
+  height: var(--qr);
 }
 
 .cafe__or {
@@ -2224,7 +2214,7 @@ textarea.input {
 
 .cafe__code {
   white-space: nowrap;
-  font-size: 2.5rem;
+  font-size: var(--text-display);
   font-weight: var(--weight-bold);
   letter-spacing: 0.12em;
   line-height: 1.1;
@@ -2369,15 +2359,6 @@ textarea.input {
 
 /* --- 17 print media: A4, 10 mm margins (the @page rule is in tokens.css) ------ */
 @media print {
-  :root {
-    --text-xs: 7.5pt;
-    --text-sm: 8.5pt;
-    --text-md: var(--print-text);
-    --text-lg: 11pt;
-    --text-xl: 13pt;
-    --text-2xl: 16pt;
-    --shadow-card: none;
-  }
   html,
   body {
     background: var(--color-surface);
@@ -2412,65 +2393,65 @@ textarea.input {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    gap: 1mm 4mm;
+    gap: var(--print-gap-xs) var(--print-gap);
     font-size: var(--print-small);
     color: var(--color-ink);
   }
   .print-head {
     top: 0;
-    padding-bottom: 2mm;
-    border-bottom: 1pt solid var(--color-ink);
+    padding-bottom: var(--print-gap-sm);
+    border-bottom: var(--print-line) solid var(--color-ink);
   }
   .print-head__title {
     font-weight: var(--weight-bold);
-    font-size: 9pt;
+    font-size: var(--print-title);
   }
   .print-foot {
     bottom: 0;
-    padding-top: 2mm;
-    border-top: 0.75pt solid var(--color-line-strong);
+    padding-top: var(--print-gap-sm);
+    border-top: var(--print-hairline) solid var(--color-line-strong);
     color: var(--color-ink-muted);
   }
   .print-copy__body,
   .print-sheet {
     display: grid;
-    gap: 4mm;
+    gap: var(--print-gap);
     padding: var(--print-head-space) 0 var(--print-foot-space);
   }
   .print-copy .outcome {
     break-inside: avoid;
-    gap: 2mm;
-    padding: 4mm 5mm;
-    border-top-width: 3pt;
+    gap: var(--print-gap-sm);
+    padding: var(--print-gap) var(--print-gap);
+    border-top-width: var(--print-rule);
   }
   .print-copy .outcome__title {
     font-size: var(--text-lg);
   }
   .print-copy .outcome__receipt {
     justify-self: start;
-    padding: 2mm 4mm;
+    padding: var(--print-gap-sm) var(--print-gap);
   }
   .print-copy .outcome__receipt strong {
-    font-size: 15pt;
+    font-size: var(--print-receipt);
   }
   .print-summary {
     display: grid;
-    gap: 2.5mm;
+    gap: var(--print-gap-sm);
   }
   .summary-block {
     break-inside: avoid;
-    gap: 0.5mm;
+    gap: var(--print-cell);
   }
   .summary-block__head {
-    padding-bottom: 0.8mm;
-    border-bottom-width: 1pt;
+    padding-bottom: var(--print-cell);
+    border-bottom-width: var(--print-line);
   }
   .summary-block__head h2 {
-    font-size: 9.5pt;
+    font-size: var(--print-h2);
   }
   .summary th,
   .summary td {
-    padding: 0.5mm 2mm 0.5mm 0;
+    padding: var(--print-cell) var(--print-gap-sm) var(--print-cell) 0;
     font-size: var(--print-text);
     line-height: 1.25;
   }
@@ -2492,7 +2473,7 @@ textarea.input {
     box-shadow: none;
   }
   .print-sheet__head {
-    padding-bottom: 2mm;
+    padding-bottom: var(--print-gap-sm);
   }
 }
 

@@ -56,6 +56,7 @@ const TEXT: [string, string][] = [
   ['--color-on-brand-muted', '--color-ink'],
   ['--color-ok', '--color-surface'],
   ['--color-ok', '--color-ok-bg'], // "Synced", receipt kicker, Attached
+  ['--color-ok', '--color-paper'], // "done" under a step in the laptop rail
   ['--color-warn', '--color-surface'],
   ['--color-warn', '--color-paper'],
   ['--color-warn', '--color-warn-bg'], // tags, offline banner, conflict

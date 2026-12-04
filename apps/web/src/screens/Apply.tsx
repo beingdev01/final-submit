@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo } from 'react';
 import type { ApplicationDto, Receipt } from '../../../../shared/api.ts';
 import { STEPS, maskAadhaar, maskAccount, validateSnapshot, type Problem, type StepNo } from '../../../../shared/form.ts';
 import { DemoPanel } from '../demo/DemoPanel.tsx';
@@ -53,9 +53,9 @@ function SaveStatus({ c }: { c: Controller }) {
   }
   if (save.state === 'offline' || save.state === 'error') {
     return (
-      <span className="chip chip--warn chip--wrap">
+      <span className="status-note">
         <Icon name="alert" size="sm" />
-        {save.message ?? 'Not saved yet'}
+        <span>{save.message ?? 'Not saved yet'}</span>
       </span>
     );
   }
@@ -122,9 +122,12 @@ function Rail({ step, problems, locked, onGoToStep }: {
       <ol className="rail__list">
         {STEPS.map((s) => {
           const open = problems.filter((p) => p.step === s.n).length;
-          const kind = s.n === step ? 'current' : s.n === 6 ? (locked ? 'done' : 'plain') : open ? 'todo' : 'done';
+          // Status (badge, colour, the line to the next step) is the step's own;
+          // being the current step only changes the dot's fill.
+          const status = s.n < 6 ? (open ? 'todo' : 'done') : locked ? 'done' : null;
+          const cls = `rail__item${status ? ` rail__item--${status}` : ''}${s.n === step ? ' rail__item--current' : ''}`;
           return (
-            <li key={s.n} className={`rail__item rail__item--${kind}${s.n < 6 && !open ? ' rail__item--complete' : ''}`}>
+            <li key={s.n} className={cls}>
               <button
                 type="button"
                 className="rail__btn"
@@ -133,9 +136,9 @@ function Rail({ step, problems, locked, onGoToStep }: {
               >
                 <span className="rail__dot">
                   {s.n}
-                  {kind !== 'current' && kind !== 'plain' && (
+                  {status && (
                     <span className="rail__badge">
-                      <Icon name={kind === 'done' ? 'check' : 'exclaim'} size="sm" />
+                      <Icon name={status === 'done' ? 'check' : 'exclaim'} size="sm" />
                     </span>
                   )}
                 </span>{' '}
@@ -159,8 +162,15 @@ function Rail({ step, problems, locked, onGoToStep }: {
 
 /** What goes on paper (Ctrl+P on any step): a header and footer on every page
  * with the receipt and masked numbers, the acknowledgement, and the masked
- * summary. Hidden on screen. */
-function PrintCopy({ app, receipt, valueOf }: { app: ApplicationDto; receipt: Receipt | null; valueOf: (f: string) => string }) {
+ * summary. Hidden on screen, rendered after the screen's own content (so text
+ * lookups find the visible receipt first), memoised, and fed a deferred
+ * snapshot so typing never waits for it. */
+const PrintCopy = memo(function PrintCopy({ app, receipt, fields }: {
+  app: ApplicationDto;
+  receipt: Receipt | null;
+  fields: Record<string, string>;
+}) {
+  const valueOf = (f: string) => fields[f] ?? '';
   const aadhaar = maskAadhaar(valueOf('aadhaar')) || 'not given';
   const account = maskAccount(valueOf('accountNo')) || 'not given';
   return (
@@ -200,14 +210,16 @@ function PrintCopy({ app, receipt, valueOf }: { app: ApplicationDto; receipt: Re
       </div>
     </div>
   );
-}
+});
 
 export function Apply({ c, step }: { c: Controller; step: StepNo }) {
   const { state, actions } = c;
   const app = state.app!;
   const me = state.me!;
   const locked = app.status === 'submitted';
-  const problems = useMemo(() => validateSnapshot(snapshotOf(state)), [state]);
+  const snapshot = useMemo(() => snapshotOf(state), [state]);
+  const problems = useMemo(() => validateSnapshot(snapshot), [snapshot]);
+  const printFields = useDeferredValue(snapshot.fields);
   const stepInfo = STEPS.find((s) => s.n === step)!;
   const val = (f: string) => valueOf(state, f);
 
@@ -315,8 +327,6 @@ export function Apply({ c, step }: { c: Controller; step: StepNo }) {
           </span>
         </p>
       )}
-
-      <PrintCopy app={app} receipt={locked ? receipt : null} valueOf={val} />
 
       <main className="shell">
         <Rail step={step} problems={problems} locked={locked} onGoToStep={actions.goToStep} />
@@ -429,6 +439,8 @@ export function Apply({ c, step }: { c: Controller; step: StepNo }) {
           </p>
         </div>
       </main>
+
+      <PrintCopy app={app} receipt={locked ? receipt ?? null : null} fields={printFields} />
     </div>
   );
 }

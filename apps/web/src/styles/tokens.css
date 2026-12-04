@@ -68,6 +68,7 @@
   --text-lg: 1.125rem; /* 18px: card titles */
   --text-xl: 1.375rem; /* 22px: page titles on phones */
   --text-2xl: 1.75rem; /* 28px: page titles on laptops, receipt number */
+  --text-display: 2.5rem; /* 40px: the café's pairing code */
   --weight-normal: 400;
   --weight-medium: 500;
   --weight-bold: 650;
@@ -103,6 +104,19 @@
   --control-h: 48px; /* text inputs and primary buttons */
   --icon: 20px;
   --icon-sm: 16px;
+  --icon-xs: 12px; /* the tick or "!" inside a step badge */
+  --icon-lg: 28px;
+  --icon-xl: 32px;
+  --control-h-big: 56px; /* the Final Submit button */
+  --chip-h: 28px;
+  --check: 22px; /* checkbox */
+  --mark: 30px; /* the brand mark in the masthead */
+  --badge: 18px; /* the status badge on a step dot */
+  --avatar: 48px;
+  --dot: 8px; /* the "Live" dot, the demo panel chevron */
+  --spinner: 24px;
+  --qr: 232px; /* also the canvas size in CafeApp.tsx */
+  --measure-sheet: 48rem; /* the print sheet and the preview dialog */
   --step-dot: 36px;
   --measure: 40rem; /* single-column pages */
   --measure-wide: 72rem; /* the application shell */
@@ -117,9 +131,32 @@
   --print-margin: 10mm;
   --print-text: 9pt;
   --print-small: 7.5pt;
+  --print-title: 9pt; /* the running header's title */
+  --print-h2: 9.5pt; /* section headings on paper */
+  --print-receipt: 15pt; /* the receipt number on paper */
+  --print-gap: 4mm;
+  --print-gap-sm: 2mm;
+  --print-gap-xs: 1mm;
+  --print-cell: 0.5mm; /* table cell padding on paper */
+  --print-rule: 3pt; /* the coloured top edge of the acknowledgement */
+  --print-line: 1pt;
+  --print-hairline: 0.75pt;
   /* Room kept clear for the header and footer that repeat on every page. */
   --print-head-space: 14mm;
   --print-foot-space: 12mm;
+}
+
+/* The type scale on paper. */
+@media print {
+  :root {
+    --text-xs: 7.5pt;
+    --text-sm: 8.5pt;
+    --text-md: var(--print-text);
+    --text-lg: 11pt;
+    --text-xl: 13pt;
+    --text-2xl: 16pt;
+    --shadow-card: none;
+  }
 }
 
 /* Paper. Custom properties do not resolve inside @page, so its values live here. */

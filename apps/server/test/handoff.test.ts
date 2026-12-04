@@ -18,7 +18,7 @@ import type {
   HandoffSummary,
   OtpResponse,
 } from '../../../shared/api.ts';
-import { FIELDS, type FormSnapshot } from '../../../shared/form.ts';
+import { FIELDS, fieldDef, type FormSnapshot } from '../../../shared/form.ts';
 import { createApp } from '../src/app.ts';
 import { createApiRouter, type Notify } from '../src/routes/api.ts';
 import type { NotifyHandoff } from '../src/routes/handoff.ts';
@@ -385,6 +385,15 @@ d('masking: the café never receives a full number', () => {
       { label: 'Income certificate', attached: true },
       { label: 'Caste certificate', attached: false },
     ]);
+  });
+
+  it("the café print footer finds the masked Aadhaar and account by shared/form.ts labels", () => {
+    // apps/web/src/cafe/PrintSheet.tsx looks these up by fieldDef(id).label.
+    const fields: Record<string, string> = Object.fromEntries(FIELDS.map((f) => [f.id, SEED_FIELDS[f.id] ?? '']));
+    const v = cafeProjection({ applicationNo: 'FS-AAAA-BBBB', snapshot: { fields, docs: { photo: '', incomeCert: '', casteCert: '' } }, status: 'draft', receiptNo: null, submittedAt: null });
+    const byLabel = (id: string) => v.fields.find((f) => f.label === fieldDef(id)!.label)?.value;
+    expect(byLabel('aadhaar')).toMatch(/^XXXX XXXX \d{4}$/);
+    expect(byLabel('accountNo')).toMatch(/^XXXX XXXX \d{4}$/);
   });
 });
 

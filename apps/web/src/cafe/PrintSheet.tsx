@@ -1,7 +1,9 @@
 import type { CafePrint } from '../../../../shared/api.ts';
 import { fieldDef } from '../../../../shared/form.ts';
 
-// The labels the server's café projection uses for the masked numbers.
+// The café projection labels each field with its label from shared/form.ts
+// (the same source as here); apps/server/test/handoff.test.ts fails if the
+// masked Aadhaar or account stops being findable this way.
 const AADHAAR_LABEL = fieldDef('aadhaar')?.label;
 const ACCOUNT_LABEL = fieldDef('accountNo')?.label;
 
@@ -10,7 +12,7 @@ const ACCOUNT_LABEL = fieldDef('accountNo')?.label;
  * masked Aadhaar and bank account); no QR, buttons or banners. */
 export function PrintSheet({ print }: { print: CafePrint }) {
   const v = print.view;
-  const masked = (label: string | undefined) => v.fields.find((f) => f.label === label)?.value || 'not given';
+  const masked = (label: string | undefined) => v.fields.find((f) => f.label === label)?.value || '—';
   const receiptLine = v.status === 'submitted' ? `Receipt ${v.receiptNo} · ${v.submittedAt?.full ?? ''}` : 'Not submitted yet (draft copy)';
   return (
     <article className="print-sheet" data-testid="print-sheet" aria-label="Print preview">
