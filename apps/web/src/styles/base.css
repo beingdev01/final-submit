@@ -432,6 +432,11 @@ a:hover,
   font-weight: var(--weight-medium);
 }
 
+/* Saved: the line keeps its room, so nothing below moves (FieldInput.tsx). */
+.field__pending--settled {
+  visibility: hidden;
+}
+
 .field__remote {
   color: var(--color-brand);
   font-weight: var(--weight-medium);
@@ -2053,6 +2058,11 @@ textarea.input {
   background: var(--color-warn-bg);
   border: var(--border-thin) dashed var(--color-warn-line);
   border-radius: var(--radius-control);
+}
+
+/* The label sits on the notice as a tag, never stretched across like a field. */
+.demo-otp > .tag {
+  justify-self: start;
 }
 
 .demo-otp__row {

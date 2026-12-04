@@ -15,6 +15,12 @@ export function FieldInput({ def, value, locked, wide = false, pending = false, 
   onChange: (v: string) => void;
 }) {
   const [touched, setTouched] = useState(false);
+  // Once "not sent yet" has shown under this field, its line keeps its room
+  // (empty) after the server acknowledges the edit. Otherwise everything below
+  // it, the Next button included, jumps up half a second after the edit, just
+  // as the user aims at the button, and the click lands on nothing.
+  const [hadPending, setHadPending] = useState(false);
+  if (pending && !hadPending) setHadPending(true);
   const error = touched || value !== '' ? validateField(def, value) : null;
   const id = `f-${def.id}`;
   const hintId = `${id}-hint`;
@@ -92,6 +98,12 @@ export function FieldInput({ def, value, locked, wide = false, pending = false, 
           <span>
             Changed on {remote.by} at {remote.at}
           </span>
+        </span>
+      )}
+      {hadPending && !pending && !remote && !locked && (
+        <span className="field__pending field__pending--settled" aria-hidden="true">
+          <Icon name="clock" size="sm" />
+          {'\u00a0'}
         </span>
       )}
       {error && (
