@@ -300,9 +300,23 @@ export function maskMobile(v: string): string {
   return v ? `XXXXX X${last4(v)}` : '';
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "2006-03-14" -> "14 Mar 2006", like the app's other dates. Display only:
+ * the value is stored and hashed as ISO. Anything else is shown as typed. */
+export function formatDate(v: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (!m) return v;
+  const month = MONTHS[Number(m[2]) - 1];
+  const day = Number(m[3]);
+  return month && day >= 1 && day <= 31 ? `${m[3]} ${month} ${m[1]}` : v;
+}
+
 /** How a field is displayed anywhere except its own editing step. */
 export function displayValue(def: FieldDef, value: string): string {
   switch (def.kind) {
+    case 'date':
+      return formatDate(value);
     case 'aadhaar':
       return maskAadhaar(value);
     case 'account':

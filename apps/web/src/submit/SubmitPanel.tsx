@@ -24,6 +24,13 @@ export function ReceiptCard({ receipt, already, myDevice }: { receipt: Receipt; 
       <p className="outcome__meta">
         Submitted from {receipt.deviceLabel} on {receipt.submittedAt.full}. The form is now locked.
       </p>
+      <div className="outcome__actions">
+        <button type="button" className="btn" onClick={() => window.print()}>
+          <Icon name="printer" size="sm" />
+          Print receipt
+        </button>
+        <span className="outcome__meta">A4 acknowledgement, with Aadhaar and bank account masked.</span>
+      </div>
     </section>
   );
 }

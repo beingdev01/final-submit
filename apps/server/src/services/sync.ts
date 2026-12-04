@@ -57,6 +57,7 @@ export const isVersion = (v: unknown): v is number => Number.isInteger(v) && (v 
 
 /** Postgres text cannot hold NUL. A refused edit is still written to the log,
  * so whatever a device sent must be storable (valid values never contain it). */
+// eslint-disable-next-line no-control-regex
 export const pgSafe = (s: string) => s.replace(/\u0000/g, '\uFFFD');
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

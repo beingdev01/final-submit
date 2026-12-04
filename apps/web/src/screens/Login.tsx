@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { DEVICE_LABELS, type DeviceLabel, type MeResponse, type OtpResponse } from '../../../../shared/api.ts';
 import { api } from '../lib/api.ts';
 import { guessDeviceLabel } from '../lib/device.ts';
+import { navigate } from '../lib/router.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { Masthead } from '../ui/Masthead.tsx';
 
@@ -48,6 +49,10 @@ export function Login({ initialApp, isNew, onLoggedIn }: {
     <>
       <Masthead />
       <main className="page">
+        <a className="back-link" href="/" onClick={(e) => (e.preventDefault(), navigate('/'))}>
+          <Icon name="arrowLeft" size="sm" />
+          Back to the start
+        </a>
         <h1>Log in</h1>
         {isNew && (
           <p className="note" role="status">

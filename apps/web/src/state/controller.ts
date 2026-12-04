@@ -495,7 +495,7 @@ export function useController() {
         pendingRef.current = pendingOf(rest);
         const went = res.results.filter((r) => r.outcome === 'applied' || r.outcome === 'same').map((r) => r.field);
         const held = res.results.filter((r) => r.outcome === 'conflict' && !r.replay).length;
-        const invalid = res.results.filter((r) => r.outcome === 'invalid' && !r.replay).length;
+        const refused = [...new Set(res.results.filter((r) => r.outcome === 'invalid' && !r.replay).map((r) => fieldDef(r.field)?.label ?? 'an unknown field'))];
         dispatch({
           type: 'save/ok',
           app: nextApp,
@@ -505,8 +505,15 @@ export function useController() {
           synced: wasOffline ? distinct(went) : 0,
           held,
         });
-        if (invalid > 0) {
-          dispatch({ type: 'notice', notice: { tone: 'warn', text: `${invalid} change${invalid === 1 ? ' was' : 's were'} refused by the server (not a valid field or too long).` } });
+        if (refused.length > 0) {
+          // The field goes back to its last saved value, so say which and why.
+          dispatch({
+            type: 'notice',
+            notice: {
+              tone: 'warn',
+              text: `Not saved: the server refused the value for ${refused.join(', ')}: wrong format or too long. The form shows the last saved value.`,
+            },
+          });
         }
         queuedOffline.current = false;
         persistSession();

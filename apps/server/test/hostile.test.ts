@@ -62,7 +62,7 @@ interface Answer {
 async function send(method: string, url: string, opts: { body?: string | Uint8Array; type?: string; headers?: Record<string, string> } = {}): Promise<Answer> {
   const res = await fetch(base + url, {
     method,
-    headers: { ...(opts.type ? { 'content-type': opts.type } : {}), ...(opts.headers ?? {}) },
+    headers: { ...(opts.type ? { 'content-type': opts.type } : {}), ...opts.headers },
     body: opts.body,
   });
   const text = await res.text();
