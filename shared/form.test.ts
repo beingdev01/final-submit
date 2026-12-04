@@ -5,11 +5,13 @@ import {
   canonicalSnapshot,
   displayValue,
   fieldDef,
+  formatDate,
   formatReceiptNo,
   maskAadhaar,
   maskAccount,
   maskMobile,
   normalizeValue,
+  validateDraft,
   snapshotDiff,
   validateField,
   validateSnapshot,
@@ -89,5 +91,39 @@ describe('masking', () => {
   });
   it('formats receipt numbers', () => {
     expect(formatReceiptNo(4821)).toBe('SCH-26-004821');
+  });
+});
+
+describe('display and draft checks (M4)', () => {
+  it('formatDate: ISO to "14 Mar 2006"; anything else is shown as typed', () => {
+    expect(formatDate('2006-03-14')).toBe('14 Mar 2006');
+    expect(formatDate('2006-12-04')).toBe('04 Dec 2006');
+    expect(formatDate('2006-13-01')).toBe('2006-13-01');
+    expect(formatDate('14/03/2006')).toBe('14/03/2006');
+    expect(formatDate('')).toBe('');
+    expect(displayValue(fieldDef('dob')!, '2006-03-14')).toBe('14 Mar 2006');
+  });
+
+  it('validateDraft: a possible start of a valid value passes; what can never become valid does not', () => {
+    const ok = (id: string, v: string) => expect(validateDraft(fieldDef(id)!, v), `${id}=${JSON.stringify(v)}`).toBeNull();
+    const bad = (id: string, v: string) => expect(validateDraft(fieldDef(id)!, v), `${id}=${JSON.stringify(v)}`).not.toBeNull();
+    ok('aadhaar', '');
+    ok('aadhaar', '1492');
+    ok('aadhaar', '149273657316');
+    bad('aadhaar', '1492736573160');
+    bad('aadhaar', '1492a');
+    ok('ifsc', 'DEMO0');
+    bad('ifsc', 'DEMO-0');
+    ok('lastExamPercent', '78.');
+    bad('lastExamPercent', '78.456');
+    ok('dob', '2006-03-14');
+    bad('dob', '14-03-2006');
+    ok('gender', 'Female');
+    bad('gender', 'female');
+    ok('address', 'Line 1\nLine 2');
+    bad('fullName', 'Rohit\nVerma');
+    bad('fullName', 'Rohit\u0000');
+    bad('fullName', 'x'.repeat(81));
+    ok('fullName', `${'x'.repeat(80)}  `);
   });
 });
