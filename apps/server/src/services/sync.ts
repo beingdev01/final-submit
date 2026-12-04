@@ -486,6 +486,7 @@ export function parseHeartbeat(raw: unknown, now: Date): HeartbeatRequest {
 interface DeviceRow {
   id: string;
   label: string;
+  createdAt: Date;
   lastSeenAt: Date;
   goneAt: Date | null;
   pendingCount: number;
@@ -525,12 +526,25 @@ function presence(d: DeviceRow, me: string, now: Date): DevicePresence {
   };
 }
 
-/** The application's devices that are still logged in, plus the newest screen state of another one. */
+/** A running app reports in at once after its login (heartbeat, socket).
+ * A login that has not, this long after, never opened on any screen. */
+export const NEVER_OPENED_AFTER_MS = 2 * 60 * 1000;
+
+/** Heard from at least once since its login: a heartbeat, a socket, a disconnect. */
+function heardFrom(d: Pick<DeviceRow, 'createdAt' | 'lastSeenAt' | 'goneAt' | 'reportedAt'>): boolean {
+  return d.reportedAt !== null || d.goneAt !== null || d.lastSeenAt.getTime() > d.createdAt.getTime();
+}
+
+/** The application's devices that are still logged in, plus the newest screen state of another one.
+ * A login whose page never opened (it failed right after the server said
+ * yes, or the tab was closed at once) is left out after a short while: it is
+ * nobody's screen. It shows up again if it ever reports in. */
 export async function devicesView(db: DbOrTx, ctx: { sandboxId: string; deviceId: string }, now: Date): Promise<DevicesResponse> {
-  const rows: DeviceRow[] = await db.device.findMany({
+  const all: DeviceRow[] = await db.device.findMany({
     where: { sandboxId: ctx.sandboxId, sessions: { some: { expiresAt: { gt: now } } } },
     orderBy: { createdAt: 'asc' },
   });
+  const rows = all.filter((d) => d.id === ctx.deviceId || heardFrom(d) || now.getTime() - d.createdAt.getTime() < NEVER_OPENED_AFTER_MS);
   let resume: DevicesResponse['resume'] = null;
   // Offer another device's screen only if it moved more recently than this
   // one did. Both times are on the server's clock (device skew removed).

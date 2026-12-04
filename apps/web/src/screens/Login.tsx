@@ -36,11 +36,20 @@ export function Login({ initialApp, isNew, onLoggedIn }: {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    let me: MeResponse;
     try {
-      const me = await api<MeResponse>('POST', '/api/auth/verify', { applicationNo, otp, deviceLabel: device });
-      await onLoggedIn(me);
+      me = await api<MeResponse>('POST', '/api/auth/verify', { applicationNo, otp, deviceLabel: device });
     } catch (err) {
       setError((err as Error).message);
+      setBusy(false);
+      return;
+    }
+    try {
+      await onLoggedIn(me);
+    } catch (err) {
+      // The server has logged this browser in; opening the application here
+      // failed. The same OTP logs this browser in again (it is not used up).
+      setError(`Logged in, but this page could not open the application (${(err as Error).message.replace(/\.$/, '')}). Press Log in again: the same OTP still works here.`);
       setBusy(false);
     }
   }

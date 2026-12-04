@@ -192,12 +192,16 @@ export function createApiRouter(deps: ApiDeps): Router {
     const label = String(req.body?.deviceLabel ?? '') as DeviceLabel;
     if (!applicationNo || otp.length !== 6) return fail(res, 400, 'bad_request', 'Enter the application number and the 6-digit OTP.');
     if (!DEVICE_LABELS.includes(label)) return fail(res, 400, 'bad_device', 'Choose which device this is.');
+    // The login this browser already holds, if any: re-login keeps its device.
+    const token = parseCookies(req.headers.cookie)[SESSION_COOKIE] ?? '';
+    const held = token ? await lookupSession(db, sessionSecret, token, now()) : null;
     const s = await verifyOtp(db, sessionSecret, {
       applicationNo,
       otp,
       deviceLabel: label,
       userAgent: req.get('user-agent') ?? '',
       now: now(),
+      current: held ? { token, sessionId: held.sessionId, sandboxId: held.sandboxId } : null,
     });
     res.setHeader(
       'Set-Cookie',
