@@ -5,6 +5,7 @@ import { APP_BUDGET_BYTES, OUTBOX_CAP, localStore } from '../lib/idb.ts';
 import { kb } from '../photo/fit.ts';
 import type { Controller } from '../state/controller.ts';
 import { useSwState } from '../sw/register.ts';
+import { Icon } from '../ui/Icon.tsx';
 
 const mb = (n: number) => `${(n / (1024 * 1024)).toFixed(1)} MB`;
 
@@ -39,7 +40,7 @@ function DevicePanel({ c, open }: { c: Controller; open: boolean }) {
   return (
     <section className="stack" data-testid="device-panel">
       <h3>This device (debug)</h3>
-      <dl className="review__list">
+      <dl className="facts-list">
         <div>
           <dt>Saved on this device</dt>
           <dd>{local.savedAt ?? 'not yet'}{local.durable ? ' (IndexedDB)' : ' (memory only: storage unavailable)'}</dd>
@@ -144,37 +145,45 @@ export function DemoPanel({ c, tick, onReset }: { c: Controller; tick: number; o
 
   return (
     <details className="demo" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} data-testid="demo-panel">
-      <summary>
-        Demo controls <span className="tag">simulation</span>
+      <summary className="demo__summary">
+        <Icon name="flask" />
+        Demo controls <span className="tag">Simulation</span>
       </summary>
       <div className="demo__body">
-        <fieldset className="stack">
+        <p className="muted">
+          For judges and the demo video. These switches fake a bad network on purpose; a real student never sees this panel.
+        </p>
+        <fieldset>
           <legend>Simulate a bad network (this sandbox only)</legend>
-          <label className="check">
+          <label className="check sim">
             <input
               type="checkbox"
               checked={demo.dropNextReply}
               onChange={(e) => void setDrop({ dropNextReply: e.target.checked })}
               data-testid="drop-reply"
             />
-            <span>
-              Drop the reply on my next Final Submit
+            <span className="sim__text">
+              <span className="sim__title">
+                Drop the reply on my next Final Submit <span className="tag">Simulation</span>
+              </span>
               <span className="field__hint">The server saves the submission, then the connection is cut before the reply.</span>
             </span>
           </label>
-          <label className="check">
+          <label className="check sim">
             <input
               type="checkbox"
               checked={demo.loseNextRequest}
               onChange={(e) => void setDrop({ loseNextRequest: e.target.checked })}
               data-testid="lose-request"
             />
-            <span>
-              Lose my next request before it arrives
+            <span className="sim__text">
+              <span className="sim__title">
+                Lose my next request before it arrives <span className="tag">Simulation</span>
+              </span>
               <span className="field__hint">The request is dropped before the app processes it.</span>
             </span>
           </label>
-          <label className="check">
+          <label className="check sim">
             <input
               type="checkbox"
               checked={stall}
@@ -188,8 +197,10 @@ export function DemoPanel({ c, tick, onReset }: { c: Controller; tick: number; o
               }}
               data-testid="stall-uploads"
             />
-            <span>
-              Stall uploads from this device only
+            <span className="sim__text">
+              <span className="sim__title">
+                Stall uploads from this device only <span className="tag">Simulation</span>
+              </span>
               <span className="field__hint">
                 Edits and photo uploads time out; the small heartbeat still gets through, so your other devices see how many
                 changes are waiting here.
@@ -197,9 +208,13 @@ export function DemoPanel({ c, tick, onReset }: { c: Controller; tick: number; o
             </span>
           </label>
         </fieldset>
-        <button type="button" className="btn btn--small" onClick={() => void reset()}>
-          Reset this sandbox to the seed
-        </button>
+        <div className="demo__reset">
+          <button type="button" className="btn btn--small btn--danger" onClick={() => void reset()}>
+            <Icon name="reset" size="sm" />
+            Reset this sandbox to the seed
+          </button>
+          <span className="muted">Deletes the submission and its receipt; Rohit&apos;s seed data comes back.</span>
+        </div>
 
         <DevicePanel c={c} open={open} />
 
@@ -212,6 +227,7 @@ export function DemoPanel({ c, tick, onReset }: { c: Controller; tick: number; o
               <strong>{rec.submission ? `1 · ${rec.submission.receiptNo} at ${rec.submission.submittedAt.time}` : '0'}</strong>
             </p>
             {rec.attempts.length > 0 && (
+              <div className="table-wrap">
               <table className="table">
                 <caption>Final Submit attempts that reached the server</caption>
                 <thead>
@@ -233,6 +249,7 @@ export function DemoPanel({ c, tick, onReset }: { c: Controller; tick: number; o
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
             <ol className="log" aria-label="Server log, newest first">
               {rec.audit.map((e, i) => (

@@ -8,6 +8,7 @@ import { PHOTO_OUT } from '../../../../shared/form.ts';
 import { kb } from './fit.ts';
 import { PHOTO_MAX_BYTES, zoomBox } from './image.ts';
 import type { PhotoDraft } from './usePhotoDraft.ts';
+import { Icon } from '../ui/Icon.tsx';
 
 const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
@@ -90,7 +91,7 @@ export function PhotoCrop({ photo, finalUrl, busy, onBox, onUse, onClose }: {
               <strong>
                 {kb(readout.firstBytes)} → {kb(readout.finalBytes)}
               </strong>{' '}
-              · target {kb(PHOTO_MAX_BYTES)}
+              <span className="nowrap">· target {kb(PHOTO_MAX_BYTES)}</span>
               <span className="field__hint">
                 JPEG quality {readout.quality.toFixed(2)}
                 {readout.scale < 1 ? `, shrunk to ${Math.round(readout.scale * 100)}%` : ''} · {PHOTO_OUT.width}×{PHOTO_OUT.height} px
@@ -112,6 +113,7 @@ export function PhotoCrop({ photo, finalUrl, busy, onBox, onUse, onClose }: {
         </p>
         <div className="doc__actions">
           <button type="button" className="btn btn--primary" disabled={busy || !readout || over} onClick={onUse}>
+            <Icon name="check" size="sm" />
             Use this photo
           </button>
           <button type="button" className="btn" disabled={busy} onClick={onClose}>

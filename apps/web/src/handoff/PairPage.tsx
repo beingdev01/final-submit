@@ -7,6 +7,8 @@ import type { HandoffPreview, HandoffSummary } from '../../../../shared/api.ts';
 import { ApiError, api } from '../lib/api.ts';
 import { navigate } from '../lib/router.ts';
 import type { Controller } from '../state/controller.ts';
+import { Icon } from '../ui/Icon.tsx';
+import { Masthead } from '../ui/Masthead.tsx';
 
 const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
@@ -42,17 +44,19 @@ export function PairPage({ c, code }: { c: Controller; code: string | null }) {
   }, [code]);
 
   return (
-    <main className="page">
-      <p>
-        <a href="/apply" onClick={(e) => (e.preventDefault(), navigate('/apply'))}>
-          ← Back to my application
-        </a>
-      </p>
+    <>
+      <Masthead sub="Print at a café" />
       {!c.state.online && (
         <p className="banner banner--offline" role="status">
-          You are offline. Pairing with a café needs a connection.
+          <Icon name="offline" size="sm" />
+          <span>You are offline. Pairing with a café needs a connection.</span>
         </p>
       )}
+      <main className="page">
+      <a className="back-link" href="/apply" onClick={(e) => (e.preventDefault(), navigate('/apply'))}>
+        <Icon name="arrowLeft" size="sm" />
+        Back to my application
+      </a>
       {code ? (
         <ApproveScreen
           code={code}
@@ -64,7 +68,8 @@ export function PairPage({ c, code }: { c: Controller; code: string | null }) {
       ) : (
         <PairHome c={c} flash={flash} />
       )}
-    </main>
+      </main>
+    </>
   );
 }
 
@@ -105,20 +110,32 @@ function ApproveScreen({ code, onDone }: { code: string; onDone: (message: strin
 
   if (error && !preview) {
     return (
-      <section className="card stack" role="alert">
+      <section className="card" role="alert">
         <h1>That code did not work</h1>
-        <p className="error">{error}</p>
-        <button type="button" className="btn btn--primary" onClick={() => onDone(null, false)}>
-          Type the code again
-        </button>
+        <p className="alert alert--error">
+          <Icon name="alertCircle" />
+          <span>{error}</span>
+        </p>
+        <div className="card__actions">
+          <button type="button" className="btn btn--primary" onClick={() => onDone(null, false)}>
+            Type the code again
+          </button>
+        </div>
       </section>
     );
   }
-  if (!preview) return <p role="status">Checking the code…</p>;
+  if (!preview) {
+    return (
+      <p className="cluster" role="status">
+        <span className="spinner" aria-hidden="true" />
+        Checking the code…
+      </p>
+    );
+  }
 
   const expired = left === 0;
   return (
-    <section className="card stack approve" data-testid="approve-screen">
+    <section className="card approve" data-testid="approve-screen">
       <h1>Allow this PC?</h1>
       <div className="approve__cafe">
         <span className="muted">Café</span>
@@ -127,14 +144,23 @@ function ApproveScreen({ code, onDone }: { code: string; onDone: (message: strin
       </div>
       <div className="approve__scope">
         <span className="muted">Allow this PC to:</span>
-        <strong>{preview.scopeText}</strong>
+        <strong className="approve__scope-text">
+          <Icon name="shield" />
+          {preview.scopeText}
+        </strong>
       </div>
-      <p className={expired ? 'error' : 'muted'}>
-        {expired ? 'This code has expired. Ask the café for a new one.' : <>Code expires in <span className="mono">{mmss(left ?? 0)}</span>. Access ends {preview.durationMin} minutes after you approve, or when you revoke it.</>}
+      <p className={expired ? 'alert alert--error' : 'approve__timer muted'}>
+        <Icon name={expired ? 'alertCircle' : 'clock'} size={expired ? 'md' : 'sm'} />
+        <span>
+          {expired ? 'This code has expired. Ask the café for a new one.' : <>Code expires in <span className="mono">{mmss(left ?? 0)}</span>. Access ends {preview.durationMin} minutes after you approve, or when you revoke it.</>}
+        </span>
       </p>
       <details className="approve__preview" open>
-        <summary>The café will see exactly this</summary>
-        <dl className="review__list">
+        <summary>
+          <Icon name="eye" size="sm" />
+          The café will see exactly this
+        </summary>
+        <dl className="facts-list">
           <div>
             <dt>Application</dt>
             <dd className="mono">{preview.preview.applicationNo}</dd>
@@ -149,15 +175,17 @@ function ApproveScreen({ code, onDone }: { code: string; onDone: (message: strin
         <p className="field__hint">Every step of the form stays locked. Other fields are never sent to the café.</p>
       </details>
       {error && (
-        <p className="error" role="alert">
-          {error}
+        <p className="alert alert--error" role="alert">
+          <Icon name="alertCircle" />
+          <span>{error}</span>
         </p>
       )}
-      <div className="step-nav">
+      <div className="approve__actions">
         <button type="button" className="btn" disabled={busy} onClick={() => void decide(false)}>
           Don&apos;t allow
         </button>
         <button type="button" className="btn btn--primary" disabled={busy || expired} onClick={() => void decide(true)}>
+          <Icon name="check" size="sm" />
           {busy ? 'Approving…' : 'Approve'}
         </button>
       </div>
@@ -225,14 +253,15 @@ function PairHome({ c, flash }: { c: Controller; flash: { text: string; whileAct
       {/* "Approved…" only while that session is live; other notes stay. */}
       {flash && (!flash.whileActive || list === null || list.some((h) => h.status === 'approved')) && (
         <p className="note" role="status">
-          {flash.text}
+          <Icon name="checkCircle" className="note__icon" />
+          <span className="note__text">{flash.text}</span>
         </p>
       )}
-      <form className="card stack" onSubmit={go}>
+      <form className="card" onSubmit={go}>
         <label className="field">
           <span className="field__label">Code on the café screen</span>
           <input
-            className="input mono"
+            className="input mono input--code"
             inputMode="numeric"
             autoComplete="off"
             maxLength={7}
@@ -242,13 +271,19 @@ function PairHome({ c, flash }: { c: Controller; flash: { text: string; whileAct
             data-testid="pair-code"
           />
         </label>
-        <button className="btn btn--primary" type="submit" disabled={code.length !== 6}>
-          Continue
-        </button>
+        <div className="card__actions">
+          <button className="btn btn--primary btn--block" type="submit" disabled={code.length !== 6}>
+            Continue
+            <Icon name="arrowRight" size="sm" />
+          </button>
+        </div>
       </form>
 
-      <section className="card stack" aria-labelledby="cafe-log">
-        <h2 id="cafe-log">Café access</h2>
+      <section className="card" aria-labelledby="cafe-log">
+        <h2 id="cafe-log" className="doc__title">
+          <Icon name="shield" />
+          <span>Café access</span>
+        </h2>
         {error && <p className="error">{error}</p>}
         {list === null ? (
           <p role="status">Loading…</p>
@@ -265,13 +300,14 @@ function PairHome({ c, flash }: { c: Controller; flash: { text: string; whileAct
                     {h.status === 'approved' ? (
                       <span className="tag tag--allowed">Active · {mmss(left)} left</span>
                     ) : (
-                      <span className="tag">Ended</span>
+                      <span className="tag tag--ended">Ended</span>
                     )}
                   </div>
                   {h.status === 'approved' && (
                     <div className="handoff__actions">
                       <span className="muted">Print only · ends {h.expiresAt?.time}</span>
                       <button type="button" className="btn btn--danger" onClick={() => void revoke(h.id)} data-testid="revoke">
+                        <Icon name="xCircle" size="sm" />
                         Revoke now
                       </button>
                     </div>

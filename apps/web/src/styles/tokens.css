@@ -1,46 +1,81 @@
-/* Design tokens: the ONLY place colours, type, spacing and radii are defined.
-   PROVISIONAL (M1): functional neutrals until the visual direction is picked
-   in M3. Components use var(--…) only, never raw values. */
+/* Design tokens: the ONLY place colours, type, spacing, radii, shadows and
+   motion are defined. Components use var(--…) only, never raw values.
+
+   M3 direction: a clean government form. Form-blue header, white form sheets
+   on a paper background, ink text, one accent per meaning (green reached,
+   amber attention, red rejected, blue information). One light theme, done
+   properly. System fonts only: nothing to download, so the form paints offline.
+
+   Contrast (WCAG 2.2, checked by apps/web/src/styles/contrast.test.ts):
+   text pairs >= 4.5:1, control borders and focus rings >= 3:1. */
 :root {
-  --color-bg: #f6f6f3;
-  --color-surface: #ffffff;
-  --color-text: #1a1a1a;
-  --color-text-muted: #5c5c5c;
-  --color-border: #d9d9d4;
-  --color-focus: #1d4ed8;
-  --color-primary: #14532d;
-  --color-primary-text: #ffffff;
-  --color-ok: #166534;
-  --color-ok-bg: #ecfdf3;
-  --color-ok-border: #86efac;
-  --color-warn: #92400e;
-  --color-warn-bg: #fffbeb;
-  --color-warn-border: #fcd34d;
+  color-scheme: light;
+
+  /* --- Palette (brief 05) ------------------------------------------------ */
+  --color-brand: #1e4e9c; /* form-blue: header, primary actions, current step */
+  --color-brand-dark: #173c7a; /* hover / pressed */
+  --color-brand-tint: #e8eff9; /* information panels */
+  --color-brand-line: #a9bfe3; /* their borders (decorative) */
+  --color-on-brand: #ffffff;
+  --color-on-brand-muted: #dce6f7;
+
+  --color-ink: #1f2937;
+  --color-ink-muted: #4b5563;
+  --color-paper: #f7f8fa;
+  --color-surface: #ffffff; /* also the JPEG background of the photo crop (image.ts) */
+  --color-sunk: #f1f3f6; /* table headers, disabled inputs, waiting states */
+
+  --color-line: #d1d5db; /* dividers and card edges (decorative only: 1.5:1) */
+  --color-line-strong: #9ca3af; /* section rules (decorative only: 2.5:1) */
+  --color-control: #6b7280; /* input and checkbox borders: 4.8:1, meets 3:1 */
+
+  --color-ok: #1b7f4d;
+  --color-ok-bg: #f0f8f3;
+  --color-ok-line: #9ccfb1;
+  --color-warn: #b45309;
+  --color-warn-bg: #fef6ea;
+  --color-warn-line: #f0c58a;
   --color-error: #b42318;
-  --color-error-bg: #fef3f2;
-  --color-error-border: #fca5a5;
-  --color-wait-bg: #f1f5f9;
-  /* The generated "SAMPLE PHOTO" placeholder (canvas reads these). */
+  --color-error-bg: #fef2f1;
+  --color-error-line: #f1aaa3;
+
+  --color-focus: #1e4e9c;
+  --color-focus-on-brand: #ffffff;
+
+  /* Names older code and canvases read. */
+  --color-bg: var(--color-paper);
+  --color-text: var(--color-ink); /* the QR's dark modules (CafeApp) */
+  --color-text-muted: var(--color-ink-muted);
+  --color-border: var(--color-line);
+
+  /* The generated "SAMPLE PHOTO" placeholder (canvas reads these; unchanged
+     from M2 so the sample photo's bytes, and its size readout, stay the same). */
   --color-sample-bg: #dfe6ee;
   --color-sample-figure: #7b8794;
   /* Overlays: the preview dialog backdrop and the shade outside the crop box. */
-  --color-backdrop: rgb(0 0 0 / 0.55);
+  --color-backdrop: rgb(17 24 39 / 0.6);
   --color-crop-shade: rgb(0 0 0 / 0.5);
   --color-crop-line: #ffffff;
-  --color-pending: #6d28d9;
-  /* M2b sync: a value another device just changed, and the conflict prompt. */
-  --color-remote: #1d4ed8;
-  --color-remote-bg: #eff6ff;
-  --color-remote-border: #93c5fd;
 
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
-  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
-  --text-xs: 0.8125rem;
-  --text-sm: 0.875rem;
-  --text-md: 1rem;
-  --text-lg: 1.25rem;
-  --text-xl: 1.75rem;
+  /* --- Type: system fonts only ------------------------------------------ */
+  /* The platform's own UI font first (SF, Segoe UI, Roboto); system-ui last,
+     because on Linux it is often DejaVu Sans, wider than all of them. */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', 'Roboto Mono', Menlo, Consolas, monospace;
+  --text-xs: 0.8125rem; /* 13px: chips, captions */
+  --text-sm: 0.875rem; /* 14px: hints, meta */
+  --text-md: 1rem; /* 16px: body, inputs (no zoom-on-focus on iOS) */
+  --text-lg: 1.125rem; /* 18px: card titles */
+  --text-xl: 1.375rem; /* 22px: page titles on phones */
+  --text-2xl: 1.75rem; /* 28px: page titles on laptops, receipt number */
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-bold: 650;
+  --leading: 1.5;
+  --leading-tight: 1.25;
+  --tracking-caps: 0.06em;
 
+  /* --- Space (4 px grid) -------------------------------------------------- */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -48,10 +83,53 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --gutter: 16px; /* page side padding on phones */
 
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --measure: 40rem;
-  --measure-wide: 56rem;
-  --tap: 44px;
+  /* --- Shape ---------------------------------------------------------------- */
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --radius-tag: 4px;
+  --radius-pill: 999px;
+  --border-thin: 1px;
+  --border-thick: 2px;
+  --rule-accent: 4px; /* the coloured edge on outcome cards and alerts */
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.06), 0 1px 3px rgb(16 24 40 / 0.08);
+  --shadow-dialog: 0 12px 32px rgb(16 24 40 / 0.24);
+
+  /* --- Size ----------------------------------------------------------------- */
+  --tap: 44px; /* minimum touch target */
+  --control-h: 48px; /* text inputs and primary buttons */
+  --icon: 20px;
+  --icon-sm: 16px;
+  --step-dot: 36px;
+  --measure: 40rem; /* single-column pages */
+  --measure-wide: 72rem; /* the application shell */
+  --rail: 15rem; /* the step rail on laptops */
+  --masthead-h: 56px;
+
+  /* --- Motion: short, and only to explain a state change ------------------- */
+  --duration: 140ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* --- Print (A4) ----------------------------------------------------------- */
+  --print-margin: 10mm;
+  --print-text: 9pt;
+  --print-small: 7.5pt;
+  /* Room kept clear for the header and footer that repeat on every page. */
+  --print-head-space: 14mm;
+  --print-foot-space: 12mm;
+}
+
+/* Paper. Custom properties do not resolve inside @page, so its values live here. */
+@page {
+  size: A4;
+  margin: 10mm;
+}
+
+@media (min-width: 600px) {
+  :root {
+    --gutter: 24px;
+  }
 }

@@ -9,6 +9,8 @@ import { io, type Socket } from 'socket.io-client';
 import type { CafeCreateResponse, CafePrint, CafeProjection, CafeSession, CafeViewResponse } from '../../../../shared/api.ts';
 import { CAFE_SCOPE_TEXT } from '../../../../shared/api.ts';
 import { ApiError, api } from '../lib/api.ts';
+import { Icon } from '../ui/Icon.tsx';
+import { Masthead } from '../ui/Masthead.tsx';
 import { PrintSheet } from './PrintSheet.tsx';
 
 const KEY = 'fs-cafe';
@@ -234,22 +236,29 @@ export function CafeApp() {
   if (screen.kind === 'printing') {
     return (
       <>
-        <div className="no-print page" role="status">
-          <p>Printing… The session ends when the print dialog closes.</p>
-        </div>
+        <p className="no-print print-status alert alert--info" role="status">
+          <Icon name="printer" />
+          <span>Printing… The session ends when the print dialog closes.</span>
+        </p>
         <PrintSheet print={screen.print} />
       </>
     );
   }
 
   return (
-    <main className="page cafe">
-      <p className="cafe__brand">Final Submit · Café printing</p>
-
-      {screen.kind === 'loading' && <p role="status">Checking this session…</p>}
+    <>
+    <Masthead cafe sub="Café printing" />
+    <main className={`page cafe${screen.kind === 'waiting' || screen.kind === 'active' ? ' page--wide' : ''}`}>
+      {screen.kind === 'loading' && (
+        <p className="cluster" role="status">
+          <span className="spinner" aria-hidden="true" />
+          Checking this session…
+        </p>
+      )}
 
       {screen.kind === 'start' && (
-        <form className="card stack" onSubmit={start}>
+        <form className="card" onSubmit={start}>
+          <p className="kicker">Café PC</p>
           <h1>Print a student&apos;s application</h1>
           <p>
             The student approves this PC on their own phone. You get a masked, print-only view for 15 minutes. You never
@@ -259,9 +268,12 @@ export function CafeApp() {
             <span className="field__label">Café name (shown on the student&apos;s phone)</span>
             <input className="input" value={cafeName} maxLength={40} onChange={(e) => setCafeName(e.target.value)} required />
           </label>
-          <button className="btn btn--primary" type="submit" disabled={busy || cafeName.trim().length < 2}>
-            {busy ? 'Getting a code…' : 'Get a pairing code'}
-          </button>
+          <div className="card__actions">
+            <button className="btn btn--primary" type="submit" disabled={busy || cafeName.trim().length < 2}>
+              <Icon name="qr" size="sm" />
+              {busy ? 'Getting a code…' : 'Get a pairing code'}
+            </button>
+          </div>
         </form>
       )}
 
@@ -269,31 +281,34 @@ export function CafeApp() {
         <section className="card cafe__pair" aria-live="polite">
           <h1>Ask the student to approve this PC</h1>
           <div className="cafe__pair-grid">
-            <div>
+            <div className="qr-box">
               <Qr url={`${location.origin}/pair/${stored.code}`} />
               <p className="muted">Scan with the phone camera. No app or camera permission needed.</p>
             </div>
-            <div>
+            <div className="cafe__or">
               <p>Or, in the app on their phone: Print at a café, then type</p>
               <p className="cafe__code mono" data-testid="cafe-code" aria-label={`Pairing code ${stored.code.split('').join(' ')}`}>
                 {spacedCode(stored.code)}
               </p>
-              <p>
+              <p className={left > 0 ? 'approve__timer' : 'alert alert--error'}>
+                <Icon name={left > 0 ? 'clock' : 'alertCircle'} size={left > 0 ? 'sm' : 'md'} />
                 {left > 0 ? (
-                  <>
+                  <span>
                     Code valid for <strong className="mono">{mmss(left)}</strong>
-                  </>
+                  </span>
                 ) : (
-                  <span className="error">This code has expired.</span>
+                  <span>This code has expired.</span>
                 )}
               </p>
               <p className="muted">
                 Café: {stored.cafeName}. The phone will show: {CAFE_SCOPE_TEXT}.
               </p>
               {left === 0 && (
-                <button type="button" className="btn btn--primary" onClick={newSession}>
-                  Get a new code
-                </button>
+                <div>
+                  <button type="button" className="btn btn--primary" onClick={newSession}>
+                    Get a new code
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -303,24 +318,34 @@ export function CafeApp() {
       {screen.kind === 'active' && (
         <section className="stack" data-testid="cafe-active">
           <div className="cafe__scope" role="status">
-            <strong>{screen.session.cafeName}</strong> · Print only · <span className="mono">{mmss(left)}</span> left (ends{' '}
-            {screen.session.expiresAt.time}) · approved on {screen.session.approvedBy}
+            <Icon name="shield" />
+            <div className="cafe__scope-body">
+              <strong>{screen.session.cafeName}</strong>{' '}
+              <span>
+                Print only · <span className="cafe__timer"><span className="mono">{mmss(left)}</span> left</span>
+              </span>{' '}
+              <span className="muted">
+                Ends {screen.session.expiresAt.time} · approved on {screen.session.approvedBy}
+              </span>
+            </div>
           </div>
           {screen.view ? (
             <CafeOverview view={screen.view} />
           ) : (
             <p role="status">Loading the masked view…</p>
           )}
-          <div className="card stack">
-            <h2>Print</h2>
-            <p>
-              The print data can be fetched once. The session ends when the print dialog closes.
-            </p>
-            <div className="step-nav">
+          <div className="card">
+            <h2 className="doc__title">
+              <Icon name="printer" />
+              <span>Print</span>
+            </h2>
+            <p>The print data can be fetched once. The session ends when the print dialog closes.</p>
+            <div className="approve__actions">
               <button type="button" className="btn" onClick={() => void endNow()}>
                 End session
               </button>
               <button type="button" className="btn btn--primary" onClick={() => void print()} disabled={busy || screen.session.printUsed || !screen.view}>
+                <Icon name="printer" size="sm" />
                 {screen.session.printUsed ? 'Already printed' : busy ? 'Preparing…' : 'Print application'}
               </button>
             </div>
@@ -329,8 +354,11 @@ export function CafeApp() {
       )}
 
       {screen.kind === 'ended' && (
-        <section className="card stack" data-testid="cafe-ended" role="status">
-          <h1>Session ended</h1>
+        <section className="card cafe__ended" data-testid="cafe-ended" role="status">
+          <h1 className="doc__title">
+            <Icon name="checkCircle" size="lg" />
+            <span>Session ended</span>
+          </h1>
           <p>{screen.message}</p>
           <p className="muted">Nothing from the student&apos;s application is left on this screen.</p>
           <button type="button" className="btn btn--primary" onClick={newSession}>
@@ -340,11 +368,13 @@ export function CafeApp() {
       )}
 
       {error && (
-        <p className="error" role="alert">
-          {error}
+        <p className="alert alert--error" role="alert">
+          <Icon name="alertCircle" />
+          <span>{error}</span>
         </p>
       )}
     </main>
+    </>
   );
 }
 
@@ -352,11 +382,15 @@ function CafeOverview({ view }: { view: CafeProjection }) {
   return (
     <>
       <div className="card">
-        <h1>
-          Application <span className="mono nowrap">{view.applicationNo}</span>
-        </h1>
-        <p className="muted">
-          {view.scheme} · {view.status === 'submitted' ? `Submitted, receipt ${view.receiptNo}` : 'Not submitted yet'}
+        <div>
+          <p className="kicker">{view.scheme}</p>
+          <h1>
+            Application <span className="mono nowrap">{view.applicationNo}</span>
+          </h1>
+        </div>
+        <p className={view.status === 'submitted' ? 'chip chip--ok cafe__status' : 'chip cafe__status'}>
+          <Icon name={view.status === 'submitted' ? 'checkCircle' : 'clock'} size="sm" />
+          {view.status === 'submitted' ? `Submitted, receipt ${view.receiptNo}` : 'Not submitted yet'}
         </p>
         <ol className="cafe__steps" aria-label="What this PC may do">
           {view.steps.map((s) => (
@@ -374,9 +408,12 @@ function CafeOverview({ view }: { view: CafeProjection }) {
         </ol>
       </div>
       <div className="card">
-        <h2>What this PC received</h2>
+        <h2 className="doc__title">
+          <Icon name="shield" />
+          <span>What this PC received</span>
+        </h2>
         <p className="muted">Masked by the server before it was sent: the full numbers never reached this PC.</p>
-        <dl className="review__list" data-testid="cafe-fields">
+        <dl className="facts-list" data-testid="cafe-fields">
           {view.fields.map((f) => (
             <div key={f.label}>
               <dt>{f.label}</dt>

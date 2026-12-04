@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { displayValue, validateField, type FieldDef } from '../../../../shared/form.ts';
+import { Icon } from '../ui/Icon.tsx';
 
-export function FieldInput({ def, value, locked, pending = false, remote, onChange }: {
+export function FieldInput({ def, value, locked, wide = false, pending = false, remote, onChange }: {
   def: FieldDef;
   value: string;
   locked: boolean;
+  /** Takes the full row on wide screens. */
+  wide?: boolean;
   /** Saved on this device, not yet acknowledged by the server. */
   pending?: boolean;
   /** Another device changed this field while this one was open. */
@@ -22,6 +25,7 @@ export function FieldInput({ def, value, locked, pending = false, remote, onChan
     className: `input${error ? ' input--error' : ''}`,
     disabled: locked,
     'aria-invalid': error ? true : undefined,
+    'aria-required': def.required && !def.readOnly ? true : undefined,
     'aria-describedby': describedBy,
     onBlur: () => setTouched(true),
   } as const;
@@ -57,7 +61,7 @@ export function FieldInput({ def, value, locked, pending = false, remote, onChan
   }
 
   return (
-    <div className="field">
+    <div className={`field${wide ? ' field--wide' : ''}${error ? ' field--error' : ''}`}>
       <label className="field__label" htmlFor={id}>
         {def.label}
         {def.required && !def.readOnly && <span className="req" aria-hidden="true"> *</span>}
@@ -76,15 +80,24 @@ export function FieldInput({ def, value, locked, pending = false, remote, onChan
           )}
         </span>
       )}
-      {pending && !locked && <span className="field__pending">Saved on this device · not sent yet</span>}
+      {pending && !locked && (
+        <span className="field__pending">
+          <Icon name="clock" size="sm" />
+          <span>Saved on this device · not sent yet</span>
+        </span>
+      )}
       {remote && !pending && (
         <span className="field__remote" data-testid="remote-note">
-          Changed on {remote.by} at {remote.at}
+          <Icon name="devices" size="sm" />
+          <span>
+            Changed on {remote.by} at {remote.at}
+          </span>
         </span>
       )}
       {error && (
         <span className="field__error" id={errId} role="alert">
-          {error}
+          <Icon name="alertCircle" size="sm" />
+          <span>{error}</span>
         </span>
       )}
     </div>

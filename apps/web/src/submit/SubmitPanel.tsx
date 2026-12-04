@@ -1,20 +1,27 @@
 import type { Receipt } from '../../../../shared/api.ts';
 import { STEPS, type StepNo } from '../../../../shared/form.ts';
+import { Icon } from '../ui/Icon.tsx';
 import type { SubmitView } from './flow.ts';
 
 export function ReceiptCard({ receipt, already, myDevice }: { receipt: Receipt; already: boolean; myDevice: string }) {
   const elsewhere = already && receipt.deviceLabel !== myDevice;
   return (
     <section className="outcome outcome--ok" role="status" aria-live="polite" data-testid="receipt">
-      <p className="outcome__kicker">Reached the server</p>
+      <div className="outcome__head">
+        <Icon name="checkCircle" size="lg" />
+        <p className="outcome__kicker">Reached the server</p>
+      </div>
       <h2 className="outcome__title">
         {elsewhere ? 'Already submitted' : 'Your submission reached the server'} at {receipt.submittedAt.time}.
       </h2>
       <p className="outcome__receipt">
         Receipt <strong className="mono">{receipt.receiptNo}</strong>
       </p>
-      <p className="outcome__strong">Don&apos;t submit again.</p>
-      <p className="muted">
+      <p className="outcome__strong">
+        <Icon name="lock" size="sm" />
+        Don&apos;t submit again.
+      </p>
+      <p className="outcome__meta">
         Submitted from {receipt.deviceLabel} on {receipt.submittedAt.full}. The form is now locked.
       </p>
     </section>
@@ -44,7 +51,7 @@ export function SubmitPanel({ view, canSubmit, blockers, myDevice, onSubmit, onC
           <p className="outcome__title">
             <Spinner /> Submitting…
           </p>
-          <p className="muted">Keep this page open.</p>
+          <p className="outcome__meta">Keep this page open.</p>
         </section>
       );
 
@@ -60,6 +67,7 @@ export function SubmitPanel({ view, canSubmit, blockers, myDevice, onSubmit, onC
               : view.note}
           </p>
           <button type="button" className="btn btn--small" onClick={onCheckNow}>
+            <Icon name="sync" size="sm" />
             Check now
           </button>
         </section>
@@ -68,10 +76,14 @@ export function SubmitPanel({ view, canSubmit, blockers, myDevice, onSubmit, onC
     case 'never_arrived':
       return (
         <section className="outcome outcome--warn" role="status" aria-live="polite" data-testid="never-arrived">
-          <p className="outcome__kicker">Never arrived</p>
+          <div className="outcome__head">
+            <Icon name="cloudOff" size="lg" />
+            <p className="outcome__kicker">Never arrived</p>
+          </div>
           <h2 className="outcome__title">Your submission never reached the server.</h2>
           <p>Your form is intact. Submit now; it can&apos;t create a duplicate.</p>
           <button type="button" className="btn btn--primary" onClick={onSubmit}>
+            <Icon name="send" size="sm" />
             Submit now
           </button>
         </section>
@@ -81,12 +93,16 @@ export function SubmitPanel({ view, canSubmit, blockers, myDevice, onSubmit, onC
       const step = view.step ? STEPS.find((s) => s.n === view.step) : null;
       return (
         <section className="outcome outcome--bad" role="alert" data-testid="rejected">
-          <p className="outcome__kicker">Arrived but rejected</p>
+          <div className="outcome__head">
+            <Icon name="xCircle" size="lg" />
+            <p className="outcome__kicker">Arrived but rejected</p>
+          </div>
           <h2 className="outcome__title">The server received your submission but did not accept it.</h2>
           <p>{view.reason}</p>
           {step && (
-            <button type="button" className="btn btn--primary" onClick={() => onGoToStep(step.n)}>
+            <button type="button" className="btn btn--primary btn--wrap" onClick={() => onGoToStep(step.n)}>
               Fix it on step {step.n}: {step.title}
+              <Icon name="arrowRight" size="sm" />
             </button>
           )}
         </section>
@@ -95,10 +111,11 @@ export function SubmitPanel({ view, canSubmit, blockers, myDevice, onSubmit, onC
 
     case 'idle':
       return (
-        <section className="submit-box">
+        <section className="submit-box" aria-label="Final Submit">
           {view.error && (
-            <p className="error" role="alert">
-              {view.error}
+            <p className="alert alert--error" role="alert">
+              <Icon name="alertCircle" />
+              <span>{view.error}</span>
             </p>
           )}
           <button
@@ -108,12 +125,16 @@ export function SubmitPanel({ view, canSubmit, blockers, myDevice, onSubmit, onC
             disabled={!canSubmit}
             data-testid="final-submit"
           >
+            <Icon name="send" />
             Final Submit
           </button>
-          <p className="muted">
-            {canSubmit
-              ? 'If the network drops after you tap, this page will find out what the server received. You will never be asked to guess.'
-              : `Fix ${blockers} ${blockers === 1 ? 'thing' : 'things'} above before you can submit.`}
+          <p className="submit-box__note">
+            <Icon name={canSubmit ? 'shield' : 'alertCircle'} size="sm" />
+            <span>
+              {canSubmit
+                ? 'If the network drops after you tap, this page will find out what the server received. You will never be asked to guess.'
+                : `Fix ${blockers} ${blockers === 1 ? 'thing' : 'things'} above before you can submit.`}
+            </span>
           </p>
         </section>
       );

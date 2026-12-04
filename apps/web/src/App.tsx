@@ -7,6 +7,8 @@ import { Landing } from './screens/Landing.tsx';
 import { Login } from './screens/Login.tsx';
 import { useController } from './state/controller.ts';
 import { UpdateBanner } from './sw/UpdateBanner.tsx';
+import { Icon } from './ui/Icon.tsx';
+import { Masthead } from './ui/Masthead.tsx';
 
 /** Only same-app paths may be a post-login destination. */
 function safeNext(raw: string | null): string | null {
@@ -30,22 +32,34 @@ export function App() {
 
   if (boot === 'loading') {
     return (
-      <main className="page">
-        <p role="status">Loading…</p>
-      </main>
+      <>
+        <Masthead />
+        <main className="page">
+          <p className="cluster" role="status">
+            <span className="spinner" aria-hidden="true" />
+            Loading…
+          </p>
+        </main>
+      </>
     );
   }
   if (boot === 'error') {
     return (
-      <main className="page">
-        <h1>Final Submit</h1>
-        <p className="error" role="alert">
-          Could not reach the server: {c.state.bootError}
-        </p>
-        <button className="btn" onClick={() => location.reload()}>
-          Reload
-        </button>
-      </main>
+      <>
+        <Masthead />
+        <main className="page">
+          <h1>Final Submit</h1>
+          <p className="alert alert--error" role="alert">
+            <Icon name="cloudOff" />
+            <span>Could not reach the server: {c.state.bootError}</span>
+          </p>
+          <div>
+            <button className="btn btn--primary" onClick={() => location.reload()}>
+              Reload
+            </button>
+          </div>
+        </main>
+      </>
     );
   }
 
@@ -97,13 +111,16 @@ export function App() {
   }
 
   return (
-    <main className="page">
-      <h1>Page not found</h1>
-      <p>
-        <a href="/" onClick={(e) => (e.preventDefault(), navigate('/'))}>
-          Go to the start
-        </a>
-      </p>
-    </main>
+    <>
+      <Masthead />
+      <main className="page">
+        <h1>Page not found</h1>
+        <p>
+          <a href="/" onClick={(e) => (e.preventDefault(), navigate('/'))}>
+            Go to the start
+          </a>
+        </p>
+      </main>
+    </>
   );
 }

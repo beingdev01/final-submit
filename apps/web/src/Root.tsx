@@ -8,7 +8,13 @@ const CafeApp = lazy(() => import('./cafe/CafeApp.tsx').then((m) => ({ default: 
 export function Root() {
   if (/^\/cafe\/?$/.test(location.pathname)) {
     return (
-      <Suspense fallback={<p className="page">Loading…</p>}>
+      <Suspense
+        fallback={
+          <p className="page" role="status">
+            Loading…
+          </p>
+        }
+      >
         <CafeApp />
       </Suspense>
     );

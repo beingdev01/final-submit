@@ -7,6 +7,7 @@ import { kb } from '../photo/fit.ts';
 import { compressDocument, samplePhoto } from '../photo/image.ts';
 import { fetchBlob, usePhotoDraft } from '../photo/usePhotoDraft.ts';
 import type { Controller } from '../state/controller.ts';
+import { Icon } from '../ui/Icon.tsx';
 
 /** Canvas cannot use var(--…), so read the design tokens' computed values. */
 function token(name: string): string {
@@ -55,11 +56,16 @@ function DocThumb({ applicationNo, kind, label, meta, online, onOpen }: {
   return (
     <figure className="doc__preview">
       {url ? (
-        <button type="button" className="doc__thumb" onClick={onOpen} aria-label={`View ${label} larger`}>
+        <button type="button" className="doc__thumb doc__frame" onClick={onOpen} aria-label={`View ${label} larger`}>
           <img src={url} alt={`${label} preview`} />
         </button>
       ) : (
-        <p className="muted">{failed ? 'Preview opens when you are back online.' : 'Loading preview…'}</p>
+        <div className="doc__frame">
+          <p className="doc__empty">
+            <Icon name={failed ? 'cloudOff' : 'image'} />
+            {failed ? 'Preview opens when you are back online.' : 'Loading preview…'}
+          </p>
+        </div>
       )}
       <figcaption className="muted">
         {meta.mime.replace('image/', '').replace('+xml', '').toUpperCase()} · {kb(meta.size)}
@@ -97,6 +103,7 @@ function DocPreview({ applicationNo, kind, label, meta, online, onClose }: {
         <div className="dialog__head">
           <h2 id="doc-preview-title">{label}</h2>
           <button ref={close} type="button" className="btn btn--small" onClick={onClose}>
+            <Icon name="xCircle" size="sm" />
             Close
           </button>
         </div>
@@ -173,10 +180,26 @@ export function DocumentsStep({ c, locked }: { c: Controller; locked: boolean })
           const isPhoto = d.kind === 'photo';
           const working = isPhoto && cropOpen;
           return (
-            <section key={d.kind} className={`doc${working ? ' doc--wide' : ''}`}>
-              <h3>
-                {d.label} <span className="req" aria-hidden="true">*</span>
-              </h3>
+            <section key={d.kind} className={`doc${working ? ' doc--wide' : ''}`} aria-labelledby={`doc-${d.kind}`}>
+              <div className="doc__head">
+                <h2 className="doc__title" id={`doc-${d.kind}`}>
+                  <Icon name={isPhoto ? 'user' : 'file'} />
+                  <span>
+                    {d.label} <span className="req" aria-hidden="true">*</span>
+                  </span>
+                </h2>
+                {meta ? (
+                  <span className="chip chip--ok">
+                    <Icon name="check" size="sm" />
+                    Attached
+                  </span>
+                ) : (
+                  <span className="chip chip--warn">
+                    <Icon name="alertCircle" size="sm" />
+                    Not attached
+                  </span>
+                )}
+              </div>
               {working ? (
                 photo.photo ? (
                   <PhotoCrop
@@ -195,11 +218,17 @@ export function DocumentsStep({ c, locked }: { c: Controller; locked: boolean })
               ) : meta ? (
                 <DocThumb applicationNo={app.applicationNo} kind={d.kind} label={d.label} meta={meta} online={c.state.online} onOpen={() => setPreview(d.kind)} />
               ) : (
-                <p className="muted">Not attached yet.</p>
+                <div className="doc__frame">
+                  <p className="doc__empty">
+                    <Icon name="upload" />
+                    No file yet
+                  </p>
+                </div>
               )}
               {!locked && !working && (
                 <div className="doc__actions">
-                  <label className="btn btn--small">
+                  <label className={`btn btn--small${!meta && !photo.photo ? ' btn--primary' : ''}`}>
+                    <Icon name="upload" size="sm" />
                     {isPhoto ? (meta ? 'Choose another photo' : 'Choose photo') : meta ? 'Replace' : 'Choose image'}
                     <input
                       type="file"
@@ -226,16 +255,23 @@ export function DocumentsStep({ c, locked }: { c: Controller; locked: boolean })
                   )}
                   {meta && (
                     <button type="button" className="btn btn--small" onClick={() => setPreview(d.kind)}>
+                      <Icon name="eye" size="sm" />
                       View
                     </button>
                   )}
-                  {(busy === d.kind || (isPhoto && photo.busy)) && <span className="muted">{isPhoto ? photo.busy : 'Resizing and uploading…'}</span>}
+                  {(busy === d.kind || (isPhoto && photo.busy)) && (
+                    <span className="doc__busy" role="status">
+                      <span className="spinner spinner--sm" aria-hidden="true" />
+                      {isPhoto ? photo.busy : 'Resizing and uploading…'}
+                    </span>
+                  )}
                 </div>
               )}
               <p className="field__hint">{d.hint}</p>
               {(errors[d.kind] || (isPhoto && photo.error)) && (
                 <p className="field__error" role="alert">
-                  {errors[d.kind] ?? photo.error}
+                  <Icon name="alertCircle" size="sm" />
+                  <span>{errors[d.kind] ?? photo.error}</span>
                 </p>
               )}
             </section>

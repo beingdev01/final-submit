@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { ConflictDto, ConflictSide, DevicePresence, IstTime, ResumeOffer } from '../../../../shared/api.ts';
 import { DOCS, displayValue, fieldDef } from '../../../../shared/form.ts';
 import type { Controller } from '../state/controller.ts';
+import { Icon } from '../ui/Icon.tsx';
 
 /** "23:38 IST"; with the date when it was more than 12 hours ago ("03 Dec 2026, 23:38 IST"). */
 const hm = (t: IstTime) =>
@@ -39,15 +40,24 @@ function ConflictCard({ c, conflict, onStep }: { c: Controller; conflict: Confli
       data-testid={`keep-${which}`}
       aria-label={`Keep ${show(side.value)} from ${side.deviceLabel}`}
     >
-      <span className="conflict__who">{who(side)}</span>
+      <span className="conflict__who">
+        <Icon name="devices" size="sm" />
+        {who(side)}
+      </span>
       <span className="conflict__value mono">{show(side.value)}</span>
-      <span className="conflict__keep">Keep this</span>
+      <span className="conflict__keep">
+        Keep this
+        <Icon name="arrowRight" size="sm" />
+      </span>
     </button>
   );
 
   return (
     <section className="conflict" role="alert" aria-labelledby={`conflict-${conflict.id}`} data-testid="conflict">
-      <h2 id={`conflict-${conflict.id}`}>Two devices changed {label}</h2>
+      <div className="conflict__head">
+        <Icon name="alert" />
+        <h2 id={`conflict-${conflict.id}`}>Two devices changed {label}</h2>
+      </div>
       <div className="conflict__choices">
         {choice('held', conflict.held)}
         {choice('current', conflict.current)}
@@ -62,8 +72,9 @@ function ConflictCard({ c, conflict, onStep }: { c: Controller; conflict: Confli
         </p>
       )}
       {def && def.step !== onStep && (
-        <button type="button" className="btn btn--small" onClick={() => c.actions.goToStep(def.step)}>
+        <button type="button" className="btn btn--small btn--wrap conflict__goto" onClick={() => c.actions.goToStep(def.step)}>
           Go to step {def.step} to see {label}
+          <Icon name="arrowRight" size="sm" />
         </button>
       )}
       {error && (
@@ -101,16 +112,19 @@ export function ResumeCard({ c }: { c: Controller }) {
   const offer = c.state.resume;
   if (!offer) return null;
   return (
-    <section className="resume" aria-labelledby="resume-title" data-testid="resume-card">
-      <h2 id="resume-title">Resume where you were on {offer.deviceLabel}?</h2>
-      <p>{resumeText(offer)}</p>
-      <div className="resume__actions">
-        <button type="button" className="btn btn--primary" onClick={c.actions.resume}>
-          Resume
-        </button>
-        <button type="button" className="btn" onClick={c.actions.dismissResume}>
-          Stay here
-        </button>
+    <section className="alert alert--info resume" aria-labelledby="resume-title" data-testid="resume-card">
+      <Icon name="devices" />
+      <div className="alert__body">
+        <h2 id="resume-title">Resume where you were on {offer.deviceLabel}?</h2>
+        <p>{resumeText(offer)}</p>
+        <div className="resume__actions">
+          <button type="button" className="btn btn--primary" onClick={c.actions.resume}>
+            Resume
+          </button>
+          <button type="button" className="btn" onClick={c.actions.dismissResume}>
+            Stay here
+          </button>
+        </div>
       </div>
     </section>
   );
@@ -127,13 +141,16 @@ export function DevicesLine({ c }: { c: Controller }) {
   if (!list || list.length < 2) return null;
   return (
     <span className="devices" data-testid="devices">
-      Your devices:{' '}
-      {list.map((d, i) => (
-        <span key={d.id}>
-          {i > 0 && ' · '}
-          <span className={d.me ? undefined : d.online ? 'devices__on' : 'devices__off'}>{deviceText(d)}</span>
-        </span>
-      ))}
+      <Icon name="devices" size="sm" />
+      <span>
+        Your devices:{' '}
+        {list.map((d, i) => (
+          <span key={d.id}>
+            {i > 0 && ' · '}
+            <span className={d.me ? undefined : d.online ? 'devices__on' : 'devices__off'}>{deviceText(d)}</span>
+          </span>
+        ))}
+      </span>
     </span>
   );
 }
@@ -152,18 +169,24 @@ export function DeviceBanners({ c }: { c: Controller }) {
         if (d.online && d.pending) {
           const p = d.pending;
           return (
-            <p key={d.id} className="banner banner--sync" role="status" data-testid="unsynced-banner">
-              {d.label} reported {plural(p.count, 'unsynced change', 'unsynced changes')} at {hm(p.reportedAt)}
-              {p.since ? `, waiting since ${hm(p.since)}` : ''}
-              {p.note ? ` (${p.note})` : ''}. They will appear here when they get through.
+            <p key={d.id} className="alert alert--info" role="status" data-testid="unsynced-banner">
+              <Icon name="sync" />
+              <span>
+                {d.label} reported {plural(p.count, 'unsynced change', 'unsynced changes')} at {hm(p.reportedAt)}
+                {p.since ? `, waiting since ${hm(p.since)}` : ''}
+                {p.note ? ` (${p.note})` : ''}. They will appear here when they get through.
+              </span>
             </p>
           );
         }
         if (!d.online && d.editing) {
           return (
-            <p key={d.id} className="banner banner--sync" role="status" data-testid="silent-banner">
-              {d.label} went offline at {hm(d.lastSeen)} while editing. It may have changes that are not here yet; anything made
-              after that will appear when it reconnects.
+            <p key={d.id} className="alert alert--warn" role="status" data-testid="silent-banner">
+              <Icon name="offline" />
+              <span>
+                {d.label} went offline at {hm(d.lastSeen)} while editing. It may have changes that are not here yet; anything
+                made after that will appear when it reconnects.
+              </span>
             </p>
           );
         }
@@ -178,7 +201,8 @@ export function Notice({ c }: { c: Controller }) {
   if (!n) return null;
   return (
     <p className={n.tone === 'warn' ? 'note note--warn' : 'note'} role="status" data-testid="notice">
-      {n.text}{' '}
+      <Icon name={n.tone === 'warn' ? 'alert' : 'checkCircle'} className="note__icon" />
+      <span className="note__text">{n.text}</span>{' '}
       <button type="button" className="btn btn--small" onClick={c.actions.dismissNotice}>
         OK
       </button>
