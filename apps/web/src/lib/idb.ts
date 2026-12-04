@@ -162,82 +162,75 @@ function checkOutbox(d: StoredDraft): void {
   }
 }
 
-function idbStore(db: IDBPDatabase<FsDb>): LocalStore {
+function idbStore(): LocalStore {
   const store: LocalStore = {
     durable: true,
-    async putIntent(i) {
-      await db.put('intents', i);
-    },
-    intentsFor: (applicationNo) => db.getAllFromIndex('intents', 'byApp', applicationNo),
-    async deleteIntent(id) {
-      await db.delete('intents', id);
-    },
-    async putDraft(d) {
+    putIntent: (i) => withDb(async (db) => void (await db.put('intents', i))),
+    intentsFor: (applicationNo) => withDb((db) => db.getAllFromIndex('intents', 'byApp', applicationNo)),
+    deleteIntent: (id) => withDb((db) => db.delete('intents', id)),
+    putDraft(d) {
       checkOutbox(d);
-      await db.put('drafts', d);
+      return withDb(async (db) => void (await db.put('drafts', d)));
     },
-    getDraft: async (applicationNo) => upgradeDraft((await db.get('drafts', applicationNo)) as LegacyDraft | undefined),
-    async deleteDraft(applicationNo) {
-      await db.delete('drafts', applicationNo);
-    },
-    async putSession(s) {
-      await db.put('session', { ...s, key: 'current' });
-    },
-    getSession: () => db.get('session', 'current'),
-    async deleteSession() {
-      await db.delete('session', 'current');
-    },
+    getDraft: (applicationNo) => withDb(async (db) => upgradeDraft((await db.get('drafts', applicationNo)) as LegacyDraft | undefined)),
+    deleteDraft: (applicationNo) => withDb((db) => db.delete('drafts', applicationNo)),
+    putSession: (s) => withDb(async (db) => void (await db.put('session', { ...s, key: 'current' }))),
+    getSession: () => withDb((db) => db.get('session', 'current')),
+    deleteSession: () => withDb((db) => db.delete('session', 'current')),
     async putPhotoWorking(p) {
       const u = await store.usageFor(p.applicationNo);
       if (u.total - u.photo + p.working.size > APP_BUDGET_BYTES) throw new BudgetError('Not enough room on this device for the photo.');
-      await db.put('photos', p);
+      await withDb((db) => db.put('photos', p));
     },
-    async putPhotoCrop(c) {
-      await db.put('photoCrops', c);
-    },
-    async getPhoto(applicationNo) {
-      const [w, c] = await Promise.all([db.get('photos', applicationNo), db.get('photoCrops', applicationNo)]);
-      return w ? joinPhoto(w, c) : undefined;
-    },
-    async deletePhoto(applicationNo) {
-      await db.delete('photos', applicationNo);
-      await db.delete('photoCrops', applicationNo);
-    },
+    putPhotoCrop: (c) => withDb(async (db) => void (await db.put('photoCrops', c))),
+    getPhoto: (applicationNo) =>
+      withDb(async (db) => {
+        const [w, c] = await Promise.all([db.get('photos', applicationNo), db.get('photoCrops', applicationNo)]);
+        return w ? joinPhoto(w, c) : undefined;
+      }),
+    deletePhoto: (applicationNo) =>
+      withDb(async (db) => {
+        await db.delete('photos', applicationNo);
+        await db.delete('photoCrops', applicationNo);
+      }),
     async putDoc(d) {
       const key = docKey(d.applicationNo, d.kind);
       const u = await store.usageFor(d.applicationNo);
-      const old = await db.get('docs', key);
+      const old = await withDb((db) => db.get('docs', key));
       if (u.total - (old?.blob.size ?? 0) + d.blob.size > APP_BUDGET_BYTES) throw new BudgetError('Document cache is full.');
-      await db.put('docs', { ...d, key });
+      await withDb((db) => db.put('docs', { ...d, key }));
     },
-    async getDoc(applicationNo, kind, sha256) {
-      const d = await db.get('docs', docKey(applicationNo, kind));
-      return d && d.sha256 === sha256 ? d.blob : undefined;
-    },
-    async usageFor(applicationNo) {
-      const [docs, photo, crop, draft, intents] = await Promise.all([
-        db.getAllFromIndex('docs', 'byApp', applicationNo),
-        db.get('photos', applicationNo),
-        db.get('photoCrops', applicationNo),
-        db.get('drafts', applicationNo),
-        db.getAllFromIndex('intents', 'byApp', applicationNo),
-      ]);
-      const docBytes = docs.reduce((n, d) => n + d.blob.size, 0);
-      const photoBytes = (photo?.working.size ?? 0) + jsonBytes(crop);
-      const outbox = jsonBytes(draft) + jsonBytes(intents);
-      return { total: docBytes + photoBytes + outbox, docs: docBytes, photo: photoBytes, outbox };
-    },
-    async clearApplication(applicationNo) {
-      const tx = db.transaction(['intents', 'drafts', 'session', 'photos', 'photoCrops', 'docs'], 'readwrite');
-      for (const k of await tx.objectStore('intents').index('byApp').getAllKeys(applicationNo)) await tx.objectStore('intents').delete(k);
-      for (const k of await tx.objectStore('docs').index('byApp').getAllKeys(applicationNo)) await tx.objectStore('docs').delete(k);
-      await tx.objectStore('drafts').delete(applicationNo);
-      await tx.objectStore('photos').delete(applicationNo);
-      await tx.objectStore('photoCrops').delete(applicationNo);
-      const s = await tx.objectStore('session').get('current');
-      if (s?.me.applicationNo === applicationNo) await tx.objectStore('session').delete('current');
-      await tx.done;
-    },
+    getDoc: (applicationNo, kind, sha256) =>
+      withDb(async (db) => {
+        const d = await db.get('docs', docKey(applicationNo, kind));
+        return d && d.sha256 === sha256 ? d.blob : undefined;
+      }),
+    usageFor: (applicationNo) =>
+      withDb(async (db) => {
+        const [docs, photo, crop, draft, intents] = await Promise.all([
+          db.getAllFromIndex('docs', 'byApp', applicationNo),
+          db.get('photos', applicationNo),
+          db.get('photoCrops', applicationNo),
+          db.get('drafts', applicationNo),
+          db.getAllFromIndex('intents', 'byApp', applicationNo),
+        ]);
+        const docBytes = docs.reduce((n, d) => n + d.blob.size, 0);
+        const photoBytes = (photo?.working.size ?? 0) + jsonBytes(crop);
+        const outbox = jsonBytes(draft) + jsonBytes(intents);
+        return { total: docBytes + photoBytes + outbox, docs: docBytes, photo: photoBytes, outbox };
+      }),
+    clearApplication: (applicationNo) =>
+      withDb(async (db) => {
+        const tx = db.transaction(['intents', 'drafts', 'session', 'photos', 'photoCrops', 'docs'], 'readwrite');
+        for (const k of await tx.objectStore('intents').index('byApp').getAllKeys(applicationNo)) await tx.objectStore('intents').delete(k);
+        for (const k of await tx.objectStore('docs').index('byApp').getAllKeys(applicationNo)) await tx.objectStore('docs').delete(k);
+        await tx.objectStore('drafts').delete(applicationNo);
+        await tx.objectStore('photos').delete(applicationNo);
+        await tx.objectStore('photoCrops').delete(applicationNo);
+        const s = await tx.objectStore('session').get('current');
+        if (s?.me.applicationNo === applicationNo) await tx.objectStore('session').delete('current');
+        await tx.done;
+      }),
   };
   return store;
 }
@@ -318,10 +311,27 @@ export function memoryStore(): LocalStore {
   };
 }
 
-let storePromise: Promise<LocalStore> | null = null;
+// --- The connection ------------------------------------------------------------
+//
+// The browser can close an open connection under a running page: site data
+// cleared (settings, DevTools, an automation tool, a Clear-Site-Data header),
+// storage evicted, a storage error, or another tab that needs a newer version.
+// After that every transaction on it throws "The database connection is
+// closing" until the page reloads. So the connection is never kept for the
+// page's life: a closed one is dropped and the next call opens a new one, and
+// a call that meets a closed connection is retried once on a fresh one (every
+// operation here is a plain put/get/delete, so running it again is harmless).
+// If IndexedDB cannot be opened at all any more, the page carries on with an
+// in-memory store (not durable, which the UI says), never stuck on an error.
 
-export function localStore(): Promise<LocalStore> {
-  storePromise ??= openDB<FsDb>('final-submit', 3, {
+/** IndexedDB could not be opened. */
+class StorageUnavailable extends Error {}
+
+let conn: Promise<IDBPDatabase<FsDb>> | null = null;
+
+function connect(): Promise<IDBPDatabase<FsDb>> {
+  if (conn) return conn;
+  const p: Promise<IDBPDatabase<FsDb>> = openDB<FsDb>('final-submit', 3, {
     upgrade(db, oldVersion) {
       if (oldVersion < 1) {
         const intents = db.createObjectStore('intents', { keyPath: 'intentId' });
@@ -336,8 +346,101 @@ export function localStore(): Promise<LocalStore> {
       }
       if (oldVersion < 3) db.createObjectStore('photoCrops', { keyPath: 'applicationNo' });
     },
-  })
-    .then(idbStore)
-    .catch(() => memoryStore());
+    // Another tab needs a newer version: let it upgrade (this tab's next call
+    // reopens, and falls back to memory if its version is now too old).
+    blocking() {
+      if (conn === p) conn = null;
+      void p.then((db) => db.close());
+    },
+    // The browser closed it (not db.close()): open a new one next time.
+    terminated() {
+      if (conn === p) conn = null;
+    },
+  });
+  conn = p;
+  p.catch(() => {
+    if (conn === p) conn = null;
+  });
+  return p;
+}
+
+/** Thrown by a transaction on a connection the browser has closed (or while it closes). */
+function connectionLost(err: unknown): boolean {
+  return err instanceof DOMException && (err.name === 'InvalidStateError' || err.name === 'AbortError');
+}
+
+async function getDb(): Promise<IDBPDatabase<FsDb>> {
+  try {
+    return await connect();
+  } catch (err) {
+    throw new StorageUnavailable((err as Error)?.message ?? 'IndexedDB is not available.');
+  }
+}
+
+async function withDb<T>(fn: (db: IDBPDatabase<FsDb>) => Promise<T>): Promise<T> {
+  const db = await getDb();
+  try {
+    return await fn(db);
+  } catch (err) {
+    if (!connectionLost(err)) throw err;
+    // Closed under us: drop it (unless a newer one already replaced it) and
+    // run the operation once more on a fresh connection.
+    if (conn && (await conn.catch(() => null)) === db) conn = null;
+    try {
+      db.close();
+    } catch {
+      // already closed
+    }
+    return fn(await getDb());
+  }
+}
+
+/** IndexedDB while it can be opened; this page's memory once it cannot. */
+function resilientStore(): LocalStore {
+  const disk = idbStore();
+  let memory: LocalStore | null = null;
+  const pick = <K extends keyof LocalStore>(name: K) =>
+    (async (...args: unknown[]) => {
+      if (!memory) {
+        try {
+          return await (disk[name] as (...a: unknown[]) => Promise<unknown>)(...args);
+        } catch (err) {
+          if (!(err instanceof StorageUnavailable)) throw err;
+          memory = memoryStore();
+        }
+      }
+      return (memory[name] as (...a: unknown[]) => Promise<unknown>)(...args);
+    }) as LocalStore[K];
+  return {
+    get durable() {
+      return memory === null;
+    },
+    putIntent: pick('putIntent'),
+    intentsFor: pick('intentsFor'),
+    deleteIntent: pick('deleteIntent'),
+    putDraft: pick('putDraft'),
+    getDraft: pick('getDraft'),
+    deleteDraft: pick('deleteDraft'),
+    putSession: pick('putSession'),
+    getSession: pick('getSession'),
+    deleteSession: pick('deleteSession'),
+    putPhotoWorking: pick('putPhotoWorking'),
+    putPhotoCrop: pick('putPhotoCrop'),
+    getPhoto: pick('getPhoto'),
+    deletePhoto: pick('deletePhoto'),
+    putDoc: pick('putDoc'),
+    getDoc: pick('getDoc'),
+    usageFor: pick('usageFor'),
+    clearApplication: pick('clearApplication'),
+  };
+}
+
+let storePromise: Promise<LocalStore> | null = null;
+
+export function localStore(): Promise<LocalStore> {
+  storePromise ??= connect().then(
+    () => resilientStore(),
+    () => memoryStore(),
+  );
   return storePromise;
 }

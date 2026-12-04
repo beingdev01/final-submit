@@ -14,8 +14,15 @@ function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
+/** How long a preview waits on this device's copy before asking the server. */
+const LOCAL_WAIT_MS = 800;
+const after = (ms: number) => new Promise<undefined>((r) => setTimeout(() => r(undefined), ms));
+
 /** A document image as an object URL: from this device's copy when it has
- * one (so previews open offline), else from the server (then kept here). */
+ * one (so previews open offline), else from the server (then kept here).
+ * Online, the preview never waits long on this device's storage (a busy,
+ * slow or closed IndexedDB), and never waits for the copy to be written:
+ * it shows the image as soon as it has it, and says so if it cannot. */
 function useDocUrl(applicationNo: string, kind: DocKind, meta: DocMeta | null, online: boolean): { url: string | null; failed: boolean } {
   const [state, setState] = useState<{ sha: string; url: string | null; failed: boolean } | null>(null);
   const sha = meta?.sha256 ?? '';
@@ -26,12 +33,17 @@ function useDocUrl(applicationNo: string, kind: DocKind, meta: DocMeta | null, o
     let live = true;
     let url: string | null = null;
     void (async () => {
-      const store = await localStore();
-      let blob = await store.getDoc(applicationNo, kind, sha);
+      const read = localStore()
+        .then((s) => s.getDoc(applicationNo, kind, sha))
+        .catch(() => undefined);
+      let blob = navigator.onLine ? await Promise.race([read, after(LOCAL_WAIT_MS)]) : await read;
       if (!blob && navigator.onLine) {
         blob = (await fetchBlob(`/api/application/documents/${kind}?v=${sha.slice(0, 12)}`)) ?? undefined;
-        if (blob) await store.putDoc({ applicationNo, kind, sha256: sha, blob }).catch(() => {});
+        const got = blob;
+        if (got) void localStore().then((s) => s.putDoc({ applicationNo, kind, sha256: sha, blob: got })).catch(() => {});
       }
+      // The server did not answer: this device's copy after all, if it turns up.
+      blob ??= await Promise.race([read, after(5_000)]);
       if (!live) return;
       url = blob ? URL.createObjectURL(blob) : null;
       setState({ sha, url, failed: !blob });
