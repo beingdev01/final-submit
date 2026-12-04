@@ -164,8 +164,34 @@ test('refresh mid-form restores the step and the value typed just before it', as
   const appNo = await startAsRohit(page, 'Phone');
   note('refresh', appNo, info.project.name);
   await page.goto('/apply/4');
-  // Type and reload immediately, inside the 500 ms autosave debounce: only IndexedDB has it.
+  // Type, then reload inside the 500 ms autosave debounce: only IndexedDB has it.
+  // The reload waits for the device's write (a few ms), not for the server: a
+  // reload in the same millisecond as the keystroke races the IndexedDB write
+  // itself, which no browser promises to keep (seen at 375 px on a cold server).
+  const sent: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/api/application/edits')) sent.push(r.url());
+  });
   await page.getByLabel('IFSC').fill('DEMO0004821');
+  await page.waitForFunction(
+    (no) =>
+      new Promise<boolean>((resolve) => {
+        const open = indexedDB.open('final-submit');
+        open.onsuccess = () => {
+          const get = open.result.transaction('drafts').objectStore('drafts').get(no);
+          get.onsuccess = () => {
+            const ops = (get.result?.ops ?? []) as { field: string; value: string }[];
+            open.result.close();
+            resolve(ops.some((o) => o.field === 'ifsc' && o.value === 'DEMO0004821'));
+          };
+          get.onerror = () => resolve(false);
+        };
+        open.onerror = () => resolve(false);
+      }),
+    appNo,
+    { polling: 10, timeout: 2_000 },
+  );
+  expect(sent, 'nothing sent to the server yet: only IndexedDB has the value').toEqual([]);
   await page.reload();
   await expect(page).toHaveURL(/\/apply\/4$/);
   await expect(page.getByLabel('IFSC')).toHaveValue('DEMO0004821');

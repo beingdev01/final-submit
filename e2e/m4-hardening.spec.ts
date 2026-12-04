@@ -63,6 +63,14 @@ const toStep = (page: Page, n: number) => page.getByRole('button', { name: new R
 const deviceOf = (info: TestInfo) => (info.project.name.startsWith('mobile') ? 'Phone' : 'Laptop');
 const testIp = (a: number) => `${a}.${randomInt(0, 256)}.${randomInt(0, 256)}.${randomInt(1, 255)}`;
 
+/** Rate limits count in fixed 10-minute windows on the clock. A flood that
+ * straddles an edge gets a fresh window half-way; start at least a minute
+ * before the next edge so the whole test sits in one window. */
+async function clearOfWindowEdge(): Promise<void> {
+  const left = 600_000 - (Date.now() % 600_000);
+  if (left < 60_000) await new Promise((r) => setTimeout(r, left + 1_000));
+}
+
 async function fillRest(page: Page) {
   for (const n of [2, 3, 4]) {
     await toStep(page, n);
@@ -199,6 +207,8 @@ test('two offline devices give IFSC two different values: two conflict cards, ea
 });
 
 test('abuse is refused, the demo is not: while one network floods sandboxes and café codes, a judge on another network does the whole tour', async ({ browser, playwright }, info) => {
+  test.setTimeout(150_000);
+  await clearOfWindowEdge();
   const abuserIp = testIp(203);
   const judgeIp = testIp(198);
   const abuser = await playwright.request.newContext({ baseURL: BASE, extraHTTPHeaders: { 'x-forwarded-for': abuserIp } });
