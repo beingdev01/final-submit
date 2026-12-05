@@ -102,7 +102,7 @@ On the deployed VM (2 ARM cores) or its QA copy; scripts are in `scripts/` and `
 | Crash proof | `kill -9` of the server mid-demo: back in 3.6 s; field values, an open conflict, an approved café session (which still printed) and the receipt all intact |
 | Sync | laptop keystroke → tablet: ~560 ms (incl. the 500 ms autosave pause); ~2.9 s on the poll fallback |
 | Café revoke | café screen blank 15–28 ms after the tap; 2.6–2.7 s with Socket.IO blocked |
-| Second tab gets the receipt | ~190 ms after submit |
+| Second tab gets the receipt | median 282 ms after submit (150–453 ms over 22 runs) |
 | Hostile input | about 980 malformed requests over 18 endpoints: 0 server errors, no internal details in any response |
 | Response time through Cloudflare (from the VM) | p50 42–47 ms, p95 62–78 ms; the app itself answers in ~2 ms |
 
