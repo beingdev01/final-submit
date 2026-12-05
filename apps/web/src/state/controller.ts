@@ -706,6 +706,14 @@ export function useController() {
     const gen = ++flowGen.current;
     flowRef.current?.dispose();
     flowRef.current = null;
+    // The Final Submit state belongs to ONE application's flow, so it starts
+    // over with every flow: the new flow says "reached" or "checking" itself
+    // (a receipt, a pending attempt). A previous application's "reached" kept
+    // here made the guard in finalSubmit ignore every click after Log out and a
+    // new login in the same page, and showed the old receipt on an application
+    // opened without logging out (brief 09, e2e/qa08-step6-first-click.spec.ts).
+    submitPhase.current = 'idle';
+    dispatch({ type: 'submit/view', view: { phase: 'idle' } });
     void localStore().then((store) => {
       if (gen !== flowGen.current) return; // a newer start superseded this one
       const flow = new SubmitFlow(browserFlowDeps(store, () => socketRef.current?.id), app.applicationNo, app.epoch, (view) => {
@@ -768,12 +776,10 @@ export function useController() {
       screenRef.current = emptyScreen(1);
       screenAtRef.current = 0;
       resumeRef.current = null;
-      submitPhase.current = 'idle';
       dispatch({ type: 'boot/ready', me, app, pending: {}, outbox: 0, screen: screenRef.current, restoreFocus: null, offline: false });
-      dispatch({ type: 'submit/view', view: { phase: 'idle' } });
       persistSession();
       void persistDraft();
-      startFlow(app);
+      startFlow(app); // also starts the Final Submit state over (idle)
       navigate('/apply/1');
     })().finally(() => {
       resetting.current = null;
