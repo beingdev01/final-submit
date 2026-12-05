@@ -167,3 +167,101 @@ test('another application opened in the same page (Back to the start, "Log in wi
   expect(errors).toEqual([]);
   writeFileSync(`${QA}/proof-switch-application-${width(info)}.json`, JSON.stringify([done, proof], null, 2) + '\n');
 });
+
+// The golden-path walk as the 5 Dec walk did it, 3 runs in one page with Log out
+// between: values typed key by key, the sample photo, a wheel scroll down to Final
+// Submit and ONE click at the point aimed at. Proof for brief 09 (slow, so opt-in):
+//   QA08_WALK=1 npx playwright test e2e/qa08-step6-first-click.spec.ts -g "walk"
+test('the golden-path walk, 3 runs in one page with Log out between: one click on Final Submit each, receipt every time', async ({ page }, info) => {
+  test.skip(!process.env.QA08_WALK, 'opt-in proof walk: QA08_WALK=1');
+  test.setTimeout(240_000);
+  const errors = watchErrors(page);
+  const at = async (name: RegExp | string) => {
+    const b = page.getByRole('button', { name }).first();
+    await b.scrollIntoViewIfNeeded();
+    const box = (await b.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  const type = async (id: string, value: string) => {
+    const el = page.locator(`#f-${id}`);
+    await el.scrollIntoViewIfNeeded();
+    const box = (await el.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { clickCount: 3 });
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type(value, { delay: 40 });
+    await page.waitForTimeout(600);
+  };
+  await page.goto('/');
+  const runs: (Proof & { msToSubmitting: number; aimedY: number; clickedY: number })[] = [];
+  for (let run = 1; run <= 3; run++) {
+    if (run > 1) {
+      await at('Log out');
+      await expect(page.getByRole('button', { name: 'Try it as Rohit' })).toBeVisible();
+    }
+    await at('Try it as Rohit');
+    await expect(page).toHaveURL(/\/login\?app=FS-/);
+    const applicationNo = new URL(page.url()).searchParams.get('app')!;
+    await page.getByLabel('This device is my').selectOption(deviceOf(info));
+    await at('Send OTP');
+    await expect(page.getByText('Demo — no SMS is sent')).toBeVisible();
+    await at('Use it');
+    await at('Log in');
+    await expect(page).toHaveURL(/\/apply\/1$/);
+    await type('fullName', 'Test User');
+    await type('fatherName', 'Test Father');
+    await at(/^Next: Academic/);
+    await type('institution', 'Fake Test College (demo)');
+    await type('lastExamPercent', '78.4');
+    await at(/^Next: Income/);
+    await type('annualIncome', '180000');
+    await at(/^Next: Bank/);
+    await type('accountHolder', 'Test User');
+    await type('ifsc', 'DEMO0004821');
+    await at(/^Next: Documents/);
+    await at('Use a sample photo');
+    await expect(page.getByAltText('Passport photo preview')).toBeVisible();
+    await at(/^Next: Review/);
+    await expect(page).toHaveURL(/\/apply\/6$/);
+    const button = page.getByTestId('final-submit');
+    await expect(button).toBeEnabled();
+    // Look, scroll down with the wheel, look again, aim, click once.
+    await page.waitForTimeout(800);
+    for (let i = 0; i < 20; i++) {
+      const b = (await button.boundingBox())!;
+      if (b.y + b.height < page.viewportSize()!.height - 40) break;
+      await page.mouse.move(page.viewportSize()!.width / 2, page.viewportSize()!.height / 2);
+      await page.mouse.wheel(0, 300);
+      await page.waitForTimeout(200);
+    }
+    await page.waitForTimeout(800);
+    const aimed = (await button.boundingBox())!;
+    await page.screenshot({ path: `${QA}/walk-run${run}-step6-${width(info)}.png` });
+    await page.waitForTimeout(800);
+    let submitRequests = 0;
+    const count = (r: { url(): string; method(): string }) => {
+      if (r.method() === 'POST' && r.url().endsWith('/api/application/submit')) submitRequests += 1;
+    };
+    page.on('request', count);
+    const clickedY = Math.round((await button.boundingBox())!.y);
+    const t0 = Date.now();
+    await page.mouse.click(aimed.x + aimed.width / 2, aimed.y + aimed.height / 2);
+    await expect(page.getByTestId('submitting').or(page.getByTestId('receipt'))).toBeVisible({ timeout: 3_000 });
+    const msToSubmitting = Date.now() - t0;
+    const receipt = page.getByTestId('receipt');
+    await expect(receipt).toBeVisible({ timeout: 10_000 });
+    await expect(receipt).toContainText(/Your submission reached the server at \d{2}:\d{2}:\d{2} IST/);
+    const receiptNo = (await receipt.locator('.outcome__receipt strong').textContent())!;
+    page.off('request', count);
+    const rec = (await (await page.request.get('/api/application/server-record')).json()) as { submission: { receiptNo: string } | null; attempts: unknown[] };
+    const server = `${rec.submission ? 1 : 0} submission(s), ${rec.attempts.length} attempt(s)`;
+    expect(server).toBe('1 submission(s), 1 attempt(s)');
+    expect(rec.submission?.receiptNo).toBe(receiptNo);
+    expect(submitRequests).toBe(1);
+    await receipt.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${QA}/walk-run${run}-receipt-${width(info)}.png` });
+    runs.push({ applicationNo, receiptNo, clicks: 1, submitRequests, server, msToSubmitting, aimedY: Math.round(aimed.y), clickedY });
+  }
+  expect(new Set(runs.map((r) => r.receiptNo)).size).toBe(3);
+  expect(errors).toEqual([]);
+  writeFileSync(`${QA}/proof-walk-${width(info)}.json`, JSON.stringify(runs, null, 2) + '\n');
+});
