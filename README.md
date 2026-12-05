@@ -51,16 +51,16 @@ The server keeps no state in memory: sessions, presence, rate-limit counters, ca
 
 - The café PC shows a QR code and a 6-digit code (valid 2 minutes, single use; 5 wrong codes lock pairing for that application for 2 minutes). The student's phone opens it and sees exactly what the café will see before approving.
 - The café gets **Print only** for **15 minutes**, checked by the server on every request. The café view is an **allowlist** projection built on the server: bank account and Aadhaar are masked *before* they are sent, so the full numbers never reach that PC. A test fails if any café response holds a run of 12 digits or a full number.
-- The print data can be fetched once; the session ends when the print dialog closes. **Revoke** on the phone is pushed over Socket.IO (measured: café blank in 15–28 ms; 2.6–2.7 s on the 3-second poll fallback with the socket blocked). Every step is in an append-only audit log the student can see.
+- The print data can be fetched once; the session ends when the print dialog closes. **Revoke** on the phone is pushed over Socket.IO (measured: café blank in 15–104 ms; 2.3–2.8 s on the 3-second poll fallback with the socket blocked). Every step is in an append-only audit log the student can see.
 
 ### Sync, conflicts, resume and offline
 
 - Every change goes to IndexedDB at once (outbox, step, focused field and caret, open document, photo crop box and zoom), so a killed tab, a closed browser or a reboot comes back where it was.
 - Edits go to the server as edit operations with ids made on the device, so a replayed request is never applied twice. Each field has a version.
 - An edit made on a version that another device has since changed, with a different value, is a **conflict**: it is held and the student chooses ("Two devices changed IFSC. Which one is right?"), while the other changes merge on their own. The losing value is kept in the log.
-- Other devices get changes over Socket.IO (measured: a laptop keystroke shows on the tablet in about 560 ms, including the 500 ms autosave pause; with the socket blocked, the 3-second poll brings it in about 2.9 s).
+- Other devices get changes over Socket.IO (measured: a laptop keystroke shows on the tablet in about 0.5–0.7 s, including the 500 ms autosave pause; with the socket blocked, the 3-second poll brings it in 2.7–2.9 s).
 - Another device offers to **resume** where you were: "You were on step 5 on Laptop at 23:38 IST, cropping the passport photo, with the income certificate open." A device that went silent with unsent work is shown as "may have changes", never with a made-up count.
-- A hand-written service worker caches the app shell, so the form opens with no network (measured: painted in about 95–120 ms on an offline reload) and edits queue until the connection is back.
+- A hand-written service worker caches the app shell, so the form opens with no network (measured: the form painted in 84–365 ms after an offline reload) and edits queue until the connection is back.
 
 ## Stack
 
@@ -100,8 +100,8 @@ On the deployed VM (2 ARM cores) or its QA copy; scripts are in `scripts/` and `
 |---|---|
 | Exactly-once under load (`scripts/load-test.ts`) | 1,000 applications × 3 duplicate submits sent at once: **1,000 submissions, 0 duplicates** (p95 6.8 s for waves of 750 simultaneous requests). 50 applications × 3 duplicates + 1 rival = 200 at once: 50 rows, 0 duplicates, p95 1.99 s. A single submit: 28 ms |
 | Crash proof | `kill -9` of the server mid-demo: back in 3.6 s; field values, an open conflict, an approved café session (which still printed) and the receipt all intact |
-| Sync | laptop keystroke → tablet: ~560 ms (incl. the 500 ms autosave pause); ~2.9 s on the poll fallback |
-| Café revoke | café screen blank 15–28 ms after the tap; 2.6–2.7 s with Socket.IO blocked |
+| Sync | laptop keystroke → tablet: about 0.5–0.7 s (incl. the 500 ms autosave pause); 2.7–2.9 s on the poll fallback |
+| Café revoke | café screen blank 15–104 ms after the tap; 2.3–2.8 s with Socket.IO blocked |
 | Second tab gets the receipt | median 282 ms after submit (150–453 ms over 22 runs) |
 | Hostile input | about 980 malformed requests over 18 endpoints: 0 server errors, no internal details in any response |
 | Response time through Cloudflare (from the VM) | p50 42–47 ms, p95 62–78 ms; the app itself answers in ~2 ms |

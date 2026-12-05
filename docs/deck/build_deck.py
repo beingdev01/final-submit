@@ -300,7 +300,7 @@ bullets(s, Inches(0.6), Inches(1.8), Inches(4.65), Inches(5.0), [
     'Another device offers to resume exactly there, even mid photo-crop with a document open.',
     'Edits carry ids made on the device: a replayed request is never applied twice.',
     'Two devices changed the same field? It asks which one is right; the others merge on their own; the losing value stays in the log.',
-    'Laptop keystroke on the tablet in ~560 ms (incl. the 500 ms autosave pause); ~2.9 s on the poll fallback.',
+    'Laptop keystroke on the tablet in about 0.5–0.7 s (incl. the 500 ms autosave pause); 2.7–2.9 s on the poll fallback.',
 ], size=14.5, gap=9)
 text(s, Inches(5.5), Inches(1.75), Inches(7.2), Inches(0.3), 'Tablet: the offer to resume, while the laptop is offline', size=11, color=MUTED)
 picture(s, 'resume-tablet.png', Inches(5.5), Inches(2.05), w=Inches(7.2))
@@ -319,7 +319,7 @@ bullets(s, Inches(8.55), Inches(1.8), Inches(4.2), Inches(5.0), [
     'The phone sees exactly what the café will see, then approves: Print only · Bank and Aadhaar hidden · 15 minutes.',
     'Allowlist projection on the server: numbers are masked before they are sent. A test fails if any café response holds 12 digits in a row.',
     'Print data fetched once; the session ends when the print dialog closes.',
-    'Revoke from the phone: café blank in 15–28 ms (2.6–2.7 s on the poll fallback). Every step in an audit log.',
+    'Revoke from the phone: café blank in 15–104 ms (2.3–2.8 s on the poll fallback). Every step in an audit log.',
 ], size=13.5, gap=8)
 notes(s, 'Revoke latency measured on the QA server (build log, round 02).')
 
@@ -329,9 +329,9 @@ meas = [
     ('Exactly-once under load', '1,000 applications × 3 duplicate submits at once → 1,000 submissions, 0 duplicates (p95 6.8 s in waves of 750 simultaneous requests)'),
     ('Burst', '200 at once (50 × 3 duplicates + 1 rival) → 0 duplicates, p95 1.99 s; a single submit 28 ms'),
     ('Crash', 'kill -9 of the server mid-demo → back in 3.6 s; values, open conflict, café session and receipt intact'),
-    ('Sync', 'laptop → tablet ~560 ms (incl. the 500 ms autosave pause); ~2.9 s with the socket blocked'),
-    ('Café revoke', 'café screen blank 15–28 ms after the tap; 2.6–2.7 s on the 3 s poll'),
-    ('Offline', 'form painted ~95–120 ms after an offline reload (service worker)'),
+    ('Sync', 'laptop → tablet about 0.5–0.7 s (incl. the 500 ms autosave pause); 2.7–2.9 s with the socket blocked'),
+    ('Café revoke', 'café screen blank 15–104 ms after the tap; 2.3–2.8 s on the 3 s poll'),
+    ('Offline', 'form painted in 84–365 ms after an offline reload (service worker)'),
     ('Through Cloudflare', 'p50 42–47 ms, p95 62–78 ms (measured from the VM); the app itself ~2 ms'),
     ('Hostile input', '~980 malformed requests over 18 endpoints → 0 server errors'),
     ('Tests', '217 unit + integration tests on a real Postgres; browser tests at 375 px and 1440 px'),
