@@ -312,8 +312,8 @@ notes(s, 'Screenshots from the recorded demo. Sync latency measured on the QA se
 s = frame('A café can print. It never receives the numbers.', 'Solution · café handoff & masking', 8)
 picture(s, 'cafe-approve.png', Inches(0.6), Inches(1.8), h=Inches(4.7))
 text(s, Inches(0.6), Inches(6.58), Inches(2.6), Inches(0.25), 'Phone: approve', size=10, color=MUTED)
-picture(s, 'cafe-masked.png', Inches(3.0), Inches(1.8), w=Inches(5.0))
-text(s, Inches(3.0), Inches(5.9), Inches(5.0), Inches(0.25), 'Café PC: steps locked, numbers masked', size=10, color=MUTED)
+picture(s, 'cafe-masked.png', Inches(3.32), Inches(1.8), h=Inches(4.6))
+text(s, Inches(3.0), Inches(6.48), Inches(5.0), Inches(0.25), 'Café PC: steps locked, numbers masked', size=10, color=MUTED)
 bullets(s, Inches(8.55), Inches(1.8), Inches(4.2), Inches(5.0), [
     'Café shows a QR + 6-digit code (2 minutes, single use; 5 wrong codes lock pairing).',
     'The phone sees exactly what the café will see, then approves: Print only · Bank and Aadhaar hidden · 15 minutes.',
